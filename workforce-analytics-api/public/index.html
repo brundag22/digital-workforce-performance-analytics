@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="card auth-card">
+      <div class="brand" style="border:none;padding:0 0 14px;">
+        <div class="brand-mark">DW</div>
+        <div>
+          <h1>Digital Workforce Platform</h1>
+          <span>KPI-Driven e-Governance Performance Portal</span>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+        <button class="tab-btn" id="tabReg" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label>Government Email</label>
+          <input type="email" id="loginEmail" placeholder="employee@gov.in" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Portal</button>
+      </form>
+
+      <form id="regForm" class="hidden">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="regName" placeholder="e.g. Kavya Rao" required />
+        </div>
+        <div class="form-group">
+          <label>Government Email</label>
+          <input type="email" id="regEmail" placeholder="kavya@gov.in" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="regPassword" minlength="6" required />
+        </div>
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label>Role</label>
+            <select id="regRole">
+              <option value="Employee">Employee</option>
+              <option value="Supervisor">Supervisor</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Department</label>
+            <select id="regDept">
+              <option value="1">Revenue & Citizen Services</option>
+              <option value="2">Public Works & Infrastructure</option>
+              <option value="3">Digital Governance & IT</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Designation</label>
+          <input type="text" id="regDesignation" placeholder="e.g. Field Officer" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
+      </form>
+
+      <div class="demo-box">
+        <strong>Quick Demo Credentials</strong> (Password: <code>Password@123</code>)
+        <div class="demo-btns">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('employee@gov.in')">Employee</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('supervisor@gov.in')">Supervisor</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('admin@gov.in')">Admin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    if (API.getToken() && API.getUser()) window.location.href = '/dashboard.html';
+
+    function switchTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('regForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabReg').classList.toggle('active', !isLogin);
+    }
+
+    function fillDemo(email) {
+      switchTab('login');
+      document.getElementById('loginEmail').value = email;
+      document.getElementById('loginPassword').value = 'Password@123';
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const data = await API.request('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value.trim(),
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        API.setSession(data.token, data.user);
+        window.location.href = '/dashboard.html';
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('regForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const data = await API.request('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('regName').value.trim(),
+            email: document.getElementById('regEmail').value.trim(),
+            password: document.getElementById('regPassword').value,
+            role: document.getElementById('regRole').value,
+            department_id: Number(document.getElementById('regDept').value),
+            designation: document.getElementById('regDesignation').value.trim()
+          })
+        });
+        API.setSession(data.token, data.user);
+        window.location.href = '/dashboard.html';
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
