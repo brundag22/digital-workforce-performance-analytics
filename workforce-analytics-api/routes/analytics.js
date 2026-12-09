@@ -5,22 +5,33 @@ const { calculateGrade } = require('../utils/helpers');
 
 const router = express.Router();
 
-// Dashboard Overview Stats (Role-aware)
 router.get('/overview', protect, (req, res) => {
   try {
     const totalEmployees = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'Employee'").get().c;
     const totalKPIs = db.prepare('SELECT COUNT(*) AS c FROM kpis').get().c;
     const pendingLogs = db.prepare("SELECT COUNT(*) AS c FROM work_logs WHERE status = 'Pending Approval'").get().c;
     const approvedLogs = db.prepare("SELECT COUNT(*) AS c FROM work_logs WHERE status = 'Approved'").get().c;
+    const rejectedLogs = db.prepare("SELECT COUNT(*) AS c FROM work_logs WHERE status = 'Rejected'").get().c;
     const totalLogs = db.prepare('SELECT COUNT(*) AS c FROM work_logs').get().c;
 
     const myStats = db.prepare(
       `SELECT COUNT(*) AS my_logs,
               SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) AS my_approved,
               SUM(CASE WHEN status = 'Pending Approval' THEN 1 ELSE 0 END) AS my_pending,
+              SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END) AS my_rejected,
               ROUND(COALESCE(SUM(final_score), 0), 2) AS my_score
        FROM work_logs WHERE employee_id = ?`
     ).get(req.user.id);
+
+    const trends = db.prepare(
+      `SELECT strftime('%Y-%m-%d', created_at) AS day,
+              ROUND(COALESCE(SUM(final_score), 0), 2) AS daily_score,
+              COUNT(*) AS submissions
+       FROM work_logs
+       GROUP BY day
+       ORDER BY day ASC
+       LIMIT 12`
+    ).all();
 
     const activeCycle = db.prepare('SELECT * FROM appraisal_cycles WHERE is_active = 1 ORDER BY id DESC LIMIT 1').get();
 
@@ -30,12 +41,16 @@ router.get('/overview', protect, (req, res) => {
         totalKPIs,
         pendingLogs,
         approvedLogs,
+        rejectedLogs,
+        totalLogs,
         complianceRate: totalLogs ? Math.round((approvedLogs / totalLogs) * 100) : 0
       },
       personal: {
         ...myStats,
         appraisal: calculateGrade(myStats.my_score)
       },
+      statusBreakdown: { approved: approvedLogs, pending: pendingLogs, rejected: rejectedLogs },
+      trends,
       activeCycle
     });
   } catch (err) {
@@ -43,7 +58,6 @@ router.get('/overview', protect, (req, res) => {
   }
 });
 
-// Employee Performance Leaderboard + Automated Appraisal Grade
 router.get('/leaderboard', protect, (req, res) => {
   try {
     const rows = db.prepare(
@@ -61,27 +75,22 @@ router.get('/leaderboard', protect, (req, res) => {
        ORDER BY total_score DESC`
     ).all();
 
-    const enriched = rows.map(r => ({
-      ...r,
-      ...calculateGrade(r.total_score)
-    }));
-
-    res.json(enriched);
+    res.json(rows.map(r => ({ ...r, ...calculateGrade(r.total_score) })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// Department Comparison Analytics
 router.get('/departments', protect, (req, res) => {
   try {
     const rows = db.prepare(
-      `SELECT d.id, d.name, d.code,
+      `SELECT d.id, d.name, d.code, d.head_name,
               COUNT(DISTINCT u.id) AS employee_count,
               COUNT(wl.id) AS total_submissions,
               SUM(CASE WHEN wl.status = 'Approved' THEN 1 ELSE 0 END) AS approved_submissions,
               ROUND(COALESCE(AVG(CASE WHEN wl.status = 'Approved' THEN wl.approved_score END), 0), 1) AS avg_achievement,
-              ROUND(COALESCE(SUM(wl.final_score), 0), 2) AS total_dept_score
+              ROUND(COALESCE(SUM(wl.final_score), 0), 2) AS total_dept_score,
+              COALESCE((SELECT SUM(weightage) FROM kpis WHERE department_id = d.id), 0) AS allocated_weightage
        FROM departments d
        LEFT JOIN users u ON d.id = u.department_id AND u.role = 'Employee'
        LEFT JOIN work_logs wl ON u.id = wl.employee_id
@@ -94,7 +103,46 @@ router.get('/departments', protect, (req, res) => {
   }
 });
 
-// Export CSV (Excel-compatible Report)
+router.get('/scorecard/:userId', protect, (req, res) => {
+  try {
+    const targetId = Number(req.params.userId);
+    const emp = db.prepare(
+      `SELECT u.id, u.employee_code, u.name, u.email, u.designation, u.role, u.employment_status,
+              d.name AS department_name, d.code AS department_code, s.name AS supervisor_name
+       FROM users u
+       LEFT JOIN departments d ON u.department_id = d.id
+       LEFT JOIN users s ON u.supervisor_id = s.id
+       WHERE u.id = ?`
+    ).get(targetId);
+
+    if (!emp) return res.status(404).json({ message: 'Employee not found' });
+
+    const logs = db.prepare(
+      `SELECT wl.*, k.kpi_code, k.title AS kpi_title, k.category, k.target_value, k.weightage
+       FROM work_logs wl
+       JOIN kpis k ON wl.kpi_id = k.id
+       WHERE wl.employee_id = ?
+       ORDER BY wl.created_at DESC`
+    ).all(targetId);
+
+    const totalScore = Number(logs.reduce((acc, l) => acc + (Number(l.final_score) || 0), 0).toFixed(2));
+    const activeCycle = db.prepare('SELECT * FROM appraisal_cycles WHERE is_active = 1 ORDER BY id DESC LIMIT 1').get();
+    const attDays = db.prepare("SELECT COUNT(*) AS c FROM attendance WHERE employee_id = ? AND status = 'Present'").get(targetId).c;
+
+    res.json({
+      employee: emp,
+      logs,
+      totalScore,
+      appraisal: calculateGrade(totalScore),
+      activeCycle,
+      attendanceDays: attDays,
+      generatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.get('/export/csv', protect, authorize('Supervisor', 'Admin'), (req, res) => {
   try {
     const rows = db.prepare(

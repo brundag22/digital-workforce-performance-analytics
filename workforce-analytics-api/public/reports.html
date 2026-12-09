@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reports & Analytics — Digital Workforce Analytics</title>
+  <title>Analytics & Scorecards — Digital Workforce Analytics</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
@@ -15,8 +16,8 @@
 
       <div class="card flex-row no-print" style="justify-content:space-between;margin-bottom:16px;">
         <div>
-          <strong>Audit-Ready Performance Reports</strong>
-          <div class="stat-sub">Automated weighted KPI scoring, grading & department benchmarks</div>
+          <strong>Audit-Ready Performance Analytics</strong>
+          <div class="stat-sub">Cross-department KPI benchmarks, weighted scores, and official scorecards</div>
         </div>
         <div class="flex-row">
           <button class="btn btn-ghost btn-sm" onclick="window.print()">Print / Save PDF</button>
@@ -24,10 +25,17 @@
         </div>
       </div>
 
-      <section class="card" style="margin-bottom:16px;">
-        <div class="card-title">Department Performance Comparison</div>
-        <div class="grid grid-2" id="deptCards"></div>
-      </section>
+      <div class="grid grid-2" style="margin-bottom:16px;">
+        <section class="card">
+          <div class="card-title">Department Achievement Comparison (%)</div>
+          <div class="chart-box"><canvas id="deptChart"></canvas></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">Department KPI Allocation & Output</div>
+          <div id="deptCards"></div>
+        </section>
+      </div>
 
       <section class="card">
         <div class="card-title">Employee Appraisal Leaderboard & Automated Grading</div>
@@ -36,7 +44,7 @@
             <thead>
               <tr>
                 <th>Rank</th><th>Employee</th><th>Department</th>
-                <th>Approved Logs</th><th>Avg KPI %</th><th>Weighted Score</th><th>Appraisal Grade</th>
+                <th>Approved Logs</th><th>Avg KPI %</th><th>Weighted Score</th><th>Appraisal Grade</th><th class="no-print">Certificate</th>
               </tr>
             </thead>
             <tbody id="leaderBody"></tbody>
@@ -48,7 +56,7 @@
 
   <script src="/js/app.js"></script>
   <script>
-    const user = initProtectedPage('reports', 'Performance Reports & Analytics');
+    const user = initProtectedPage('reports', 'Analytics & Scorecards');
 
     if (user && ['Supervisor', 'Admin'].includes(user.role)) {
       document.getElementById('exportCsvBtn').classList.remove('hidden');
@@ -57,7 +65,7 @@
     async function exportCSV() {
       try {
         await API.download('/api/analytics/export/csv', 'workforce-performance-report.csv');
-        showToast('Report exported');
+        showToast('Excel CSV report downloaded');
       } catch (err) {
         showToast(err.message, true);
       }
@@ -70,13 +78,37 @@
           API.request('/api/analytics/leaderboard')
         ]);
 
+        if (typeof Chart !== 'undefined') {
+          new Chart(document.getElementById('deptChart'), {
+            type: 'bar',
+            data: {
+              labels: depts.map(d => d.code),
+              datasets: [{
+                label: 'Avg KPI Achievement %',
+                data: depts.map(d => d.avg_achievement),
+                backgroundColor: ['#38bdf8', '#818cf8', '#34d399'],
+                borderRadius: 8
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' }, beginAtZero: true, max: 100 }
+              }
+            }
+          });
+        }
+
         document.getElementById('deptCards').innerHTML = depts.map(d => `
-          <div style="padding:12px;border:1px solid var(--border);border-radius:12px;">
+          <div style="padding:10px 0;border-bottom:1px solid var(--border);">
             <div class="flex-row" style="justify-content:space-between;">
               <strong>${esc(d.name)} (${esc(d.code)})</strong>
               <span class="role-pill">${esc(d.avg_achievement)}% avg</span>
             </div>
-            <div class="stat-sub">${esc(d.employee_count)} employees • ${esc(d.approved_submissions)}/${esc(d.total_submissions)} approved • Score: ${esc(d.total_dept_score)}</div>
+            <div class="stat-sub">${esc(d.employee_count)} staff • ${esc(d.approved_submissions)}/${esc(d.total_submissions)} approved • KPI Weightage: ${esc(d.allocated_weightage)}%</div>
             <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, d.avg_achievement)}%;"></div></div>
           </div>
         `).join('');
@@ -90,8 +122,9 @@
             <td>${esc(r.avg_kpi_achievement)}%</td>
             <td><strong>${esc(r.total_score)}</strong></td>
             <td><span class="badge ${r.total_score >= 70 ? 'badge-approved' : r.total_score >= 50 ? 'badge-pending' : 'badge-rejected'}">${esc(r.grade)} • ${esc(r.label)}</span></td>
+            <td class="no-print"><button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${r.id})">View Scorecard</button></td>
           </tr>
-        `).join('') || '<tr><td colspan="7" class="stat-sub">No employee records available.</td></tr>';
+        `).join('') || '<tr><td colspan="8" class="stat-sub">No employee records available.</td></tr>';
       } catch (err) {
         showToast(err.message, true);
       }

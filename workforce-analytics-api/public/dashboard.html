@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard — Digital Workforce Analytics</title>
+  <title>Executive Dashboard — Digital Workforce Analytics</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
@@ -30,10 +31,28 @@
       <div class="grid grid-2 mt-16">
         <section class="card">
           <div class="card-title">
-            <span>Assigned KPIs</span>
-            <a href="/kpis.html" class="btn btn-ghost btn-sm">View All</a>
+            <span>Performance Trajectory (Weighted Points)</span>
+            <span class="role-pill">Live Trend</span>
           </div>
-          <div id="kpiList"></div>
+          <div class="chart-box"><canvas id="trendChart"></canvas></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Submission Verification Breakdown</span>
+            <span class="role-pill">Audit Status</span>
+          </div>
+          <div class="chart-box"><canvas id="statusChart"></canvas></div>
+        </section>
+      </div>
+
+      <div class="grid grid-2 mt-16">
+        <section class="card">
+          <div class="card-title">
+            <span>Top Performers & Appraisal Grades</span>
+            <a href="/reports.html" class="btn btn-ghost btn-sm">Full Analytics</a>
+          </div>
+          <div id="topPerformers"></div>
         </section>
 
         <section class="card">
@@ -56,7 +75,7 @@
 
   <script src="/js/app.js"></script>
   <script>
-    const user = initProtectedPage('dashboard', 'Performance Dashboard');
+    const user = initProtectedPage('dashboard', 'Executive Dashboard');
 
     async function markAttendance(type) {
       try {
@@ -67,11 +86,60 @@
       }
     }
 
+    function renderCharts(overview) {
+      if (typeof Chart === 'undefined') return;
+      const tickColor = '#94a3b8';
+
+      new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+          labels: overview.trends.map(t => t.day.slice(5)),
+          datasets: [{
+            label: 'Weighted Score Earned',
+            data: overview.trends.map(t => t.daily_score),
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56, 189, 248, 0.18)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: tickColor }, grid: { color: 'rgba(148,163,184,0.1)' }, beginAtZero: true }
+          }
+        }
+      });
+
+      const sb = overview.statusBreakdown;
+      new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Approved', 'Pending Approval', 'Rejected'],
+          datasets: [{
+            data: [sb.approved, sb.pending, sb.rejected],
+            backgroundColor: ['#34d399', '#fbbf24', '#f87171'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: { legend: { position: 'bottom', labels: { color: tickColor } } }
+        }
+      });
+    }
+
     async function loadDashboard() {
       try {
-        const [overview, kpis, logs] = await Promise.all([
+        const [overview, board, logs] = await Promise.all([
           API.request('/api/analytics/overview'),
-          API.request('/api/kpis'),
+          API.request('/api/analytics/leaderboard'),
           API.request(user.role === 'Employee' ? '/api/worklogs/my' : '/api/worklogs')
         ]);
 
@@ -81,15 +149,15 @@
 
         const cards = user.role === 'Employee'
           ? [
-              { label: 'Performance Score', val: overview.personal.my_score, sub: `Grade ${overview.personal.appraisal.grade} (${overview.personal.appraisal.label})` },
+              { label: 'Cumulative Score', val: overview.personal.my_score, sub: `Grade ${overview.personal.appraisal.grade} • ${overview.personal.appraisal.label}` },
               { label: 'Approved Logs', val: overview.personal.my_approved || 0, sub: 'Verified by supervisor' },
               { label: 'Pending Reviews', val: overview.personal.my_pending || 0, sub: 'Awaiting validation' },
-              { label: 'Active KPIs', val: overview.platform.totalKPIs, sub: 'Department benchmarks' }
+              { label: 'Platform Compliance', val: `${overview.platform.complianceRate}%`, sub: `${overview.platform.totalKPIs} active KPIs` }
             ]
           : [
-              { label: 'Total Employees', val: overview.platform.totalEmployees, sub: 'Active workforce' },
-              { label: 'Pending Approvals', val: overview.platform.pendingLogs, sub: 'Needs supervisor review' },
-              { label: 'KPI Compliance', val: `${overview.platform.complianceRate}%`, sub: `${overview.platform.approvedLogs} approved logs` },
+              { label: 'Active Workforce', val: overview.platform.totalEmployees, sub: 'Registered officers' },
+              { label: 'Pending Approvals', val: overview.platform.pendingLogs, sub: 'Requires supervisor sign-off' },
+              { label: 'KPI Compliance Rate', val: `${overview.platform.complianceRate}%`, sub: `${overview.platform.approvedLogs} of ${overview.platform.totalLogs} verified` },
               { label: 'Configured KPIs', val: overview.platform.totalKPIs, sub: 'Across departments' }
             ];
 
@@ -101,15 +169,20 @@
           </div>
         `).join('');
 
-        document.getElementById('kpiList').innerHTML = kpis.slice(0, 5).map(k => `
-          <div style="padding:10px 0;border-bottom:1px solid var(--border);">
-            <div class="flex-row" style="justify-content:space-between;">
-              <strong>${esc(k.kpi_code)}: ${esc(k.title)}</strong>
-              <span class="role-pill">${esc(k.weightage)}% wt</span>
+        renderCharts(overview);
+
+        document.getElementById('topPerformers').innerHTML = board.slice(0, 4).map((e, idx) => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <strong>#${idx + 1} ${esc(e.name)}</strong>
+              <div class="stat-sub">${esc(e.department_name || '')} • Grade ${esc(e.grade)}</div>
             </div>
-            <div class="stat-sub">${esc(k.department_name || 'All Depts')} • Target: ${esc(k.target_value)} • ${esc(k.evaluation_cycle)}</div>
+            <div class="flex-row">
+              <span class="role-pill">${esc(e.total_score)} pts</span>
+              <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${e.id})">Scorecard</button>
+            </div>
           </div>
-        `).join('') || '<p class="stat-sub">No KPIs configured yet.</p>';
+        `).join('') || '<p class="stat-sub">No employee records yet.</p>';
 
         document.getElementById('recentLogs').innerHTML = logs.slice(0, 6).map(l => `
           <tr>

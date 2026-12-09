@@ -1,20 +1,19 @@
 const express = require('express');
 const db = require('../db');
 const { protect, authorize } = require('../middleware/authMiddleware');
-const { logAudit } = require('../utils/helpers');
+const { logAudit, notifyRoles } = require('../utils/helpers');
 
 const router = express.Router();
 
-// Get all KPIs (optionally filter by department_id)
 router.get('/', protect, (req, res) => {
   try {
     const { department_id } = req.query;
     const sql = `
-      SELECT k.*, d.name AS department_name
+      SELECT k.*, d.name AS department_name, d.code AS department_code
       FROM kpis k
       LEFT JOIN departments d ON k.department_id = d.id
       ${department_id ? 'WHERE k.department_id = ?' : ''}
-      ORDER BY k.created_at DESC
+      ORDER BY k.department_id ASC, k.created_at DESC
     `;
     const kpis = department_id ? db.prepare(sql).all(department_id) : db.prepare(sql).all();
     res.json(kpis);
@@ -23,7 +22,6 @@ router.get('/', protect, (req, res) => {
   }
 });
 
-// Admin / Supervisor: Create KPI
 router.post('/', protect, authorize('Admin', 'Supervisor'), (req, res) => {
   try {
     const {
@@ -44,17 +42,17 @@ router.post('/', protect, authorize('Admin', 'Supervisor'), (req, res) => {
     const result = db.prepare(
       `INSERT INTO kpis (kpi_code, category, title, description, department_id, target_value, weightage, evaluation_cycle)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(kpiCode, category, title, description, department_id, Number(target_value), Number(weightage), evaluation_cycle);
+    ).run(kpiCode, category, title, description, Number(department_id), Number(target_value), Number(weightage), evaluation_cycle);
 
     const kpi = db.prepare('SELECT * FROM kpis WHERE id = ?').get(Number(result.lastInsertRowid));
-    logAudit(req.user, 'KPI_CREATED', `Created ${kpiCode}: ${title} (Weightage: ${weightage}%)`);
+    logAudit(req.user, 'KPI_CREATED', `Created ${kpiCode}: ${title} (${weightage}% weightage)`);
+    notifyRoles(['Employee'], 'New KPI Assigned', `${kpiCode}: ${title} (${weightage}% weightage) is now active.`, 'info', '/kpis.html');
     res.status(201).json(kpi);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// Admin: Delete KPI
 router.delete('/:id', protect, authorize('Admin'), (req, res) => {
   try {
     db.prepare('DELETE FROM work_logs WHERE kpi_id = ?').run(req.params.id);

@@ -19,18 +19,28 @@
           <form id="submitForm">
             <div class="form-group">
               <label>Select Assigned KPI</label>
-              <select id="kpiSelect" required></select>
+              <select id="kpiSelect" onchange="updateSimulator()" required></select>
             </div>
             <div class="form-group">
-              <label>Task Details</label>
-              <textarea id="taskDesc" rows="3" placeholder="Describe completed work, milestones, and citizen impact..." required></textarea>
+              <label>Task Details & Citizen Impact</label>
+              <textarea id="taskDesc" rows="3" placeholder="Describe completed work, batch references, and milestones..." required></textarea>
             </div>
             <div class="form-group">
               <label>Achieved Value (Numeric)</label>
-              <input type="number" step="any" id="achievedVal" placeholder="e.g. 42" required />
+              <input type="number" step="any" id="achievedVal" placeholder="e.g. 45" oninput="updateSimulator()" required />
             </div>
+
+            <div class="sim-box">
+              <div class="flex-row" style="justify-content:space-between;">
+                <span class="stat-label">Live Score Simulator</span>
+                <strong id="simPoints" style="color:var(--accent);">0.00 / 0 pts</strong>
+              </div>
+              <div class="stat-sub" id="simMeta">Enter achieved value to preview weighted KPI points upon approval.</div>
+              <div class="progress-track"><div class="progress-fill" id="simBar" style="width:0%;"></div></div>
+            </div>
+
             <div class="form-group">
-              <label>Supporting Evidence Document (PDF / Image / Doc, max 5MB)</label>
+              <label>Supporting Evidence Document (PDF / Image, max 5MB)</label>
               <input type="file" id="evidenceFile" />
             </div>
             <button type="submit" class="btn btn-primary" style="width:100%;">Submit for Supervisor Review</button>
@@ -55,22 +65,36 @@
   <script src="/js/app.js"></script>
   <script>
     const user = initProtectedPage('submit', 'Work Submission');
+    let kpiCache = [];
+
+    function updateSimulator() {
+      const kpi = kpiCache.find(k => String(k.id) === document.getElementById('kpiSelect').value);
+      const val = Number(document.getElementById('achievedVal').value) || 0;
+      if (!kpi) return;
+      const pct = kpi.target_value > 0 ? Math.min((val / kpi.target_value) * 100, 100) : 0;
+      const pts = ((pct / 100) * kpi.weightage).toFixed(2);
+      document.getElementById('simPoints').textContent = `${pts} / ${kpi.weightage} pts`;
+      document.getElementById('simMeta').textContent = `Target Achievement: ${pct.toFixed(1)}% (Target: ${kpi.target_value}, Weightage: ${kpi.weightage}%)`;
+      document.getElementById('simBar').style.width = `${pct}%`;
+    }
 
     async function loadPage() {
       const [kpis, logs] = await Promise.all([
         API.request('/api/kpis'),
         API.request('/api/worklogs/my')
       ]);
+      kpiCache = kpis;
 
       document.getElementById('kpiSelect').innerHTML = kpis.map(k =>
         `<option value="${k.id}">${esc(k.kpi_code)} — ${esc(k.title)} (Target: ${esc(k.target_value)}, Wt: ${esc(k.weightage)}%)</option>`
       ).join('');
+      updateSimulator();
 
       document.getElementById('myLogsBody').innerHTML = logs.map(l => `
         <tr>
           <td><strong>${esc(l.kpi_title)}</strong><div class="stat-sub">${esc(l.task_description)}</div></td>
           <td>${esc(l.achieved_value)} / ${esc(l.target_value)}</td>
-          <td>${l.evidence_url ? `<a href="${esc(l.evidence_url)}" target="_blank" style="color:var(--accent);">View File</a>` : '<span class="stat-sub">None</span>'}</td>
+          <td>${l.evidence_url ? `<button class="btn btn-ghost btn-sm" onclick="openEvidenceModal('${esc(l.evidence_url)}', '${esc(l.kpi_code)}')">Preview</button>` : '<span class="stat-sub">None</span>'}</td>
           <td><strong>${esc(l.final_score)}</strong></td>
           <td>
             <span class="badge ${badgeClass(l.status)}">${esc(l.status)}</span>
@@ -92,8 +116,9 @@
 
         await API.request('/api/worklogs', { method: 'POST', body: fd });
         e.target.reset();
-        showToast('Work log submitted for review');
+        showToast('Work log submitted & supervisor notified');
         loadPage();
+        loadNotifications();
       } catch (err) {
         showToast(err.message, true);
       }

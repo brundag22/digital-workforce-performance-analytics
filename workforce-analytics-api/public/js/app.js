@@ -83,6 +83,17 @@ function badgeClass(status) {
   return 'badge-pending';
 }
 
+const ICONS = {
+  dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  kpis: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+  submit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
+  approvals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  profile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+};
+
 function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supervisor', 'Admin']) {
   applyTheme();
   const user = API.getUser();
@@ -96,13 +107,13 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
   }
 
   const navItems = [
-    { key: 'dashboard', label: 'Dashboard', href: '/dashboard.html', roles: ['Employee', 'Supervisor', 'Admin'] },
-    { key: 'kpis', label: 'KPI Management', href: '/kpis.html', roles: ['Employee', 'Supervisor', 'Admin'] },
+    { key: 'dashboard', label: 'Executive Dashboard', href: '/dashboard.html', roles: ['Employee', 'Supervisor', 'Admin'] },
+    { key: 'kpis', label: 'KPI Registry', href: '/kpis.html', roles: ['Employee', 'Supervisor', 'Admin'] },
     { key: 'submit', label: 'Work Submission', href: '/submit.html', roles: ['Employee', 'Supervisor', 'Admin'] },
     { key: 'approvals', label: 'Supervisor Approvals', href: '/approvals.html', roles: ['Supervisor', 'Admin'] },
-    { key: 'reports', label: 'Reports & Analytics', href: '/reports.html', roles: ['Employee', 'Supervisor', 'Admin'] },
-    { key: 'profile', label: 'My Profile', href: '/profile.html', roles: ['Employee', 'Supervisor', 'Admin'] },
-    { key: 'admin', label: 'Admin Panel', href: '/admin.html', roles: ['Admin'] }
+    { key: 'reports', label: 'Analytics & Scorecards', href: '/reports.html', roles: ['Employee', 'Supervisor', 'Admin'] },
+    { key: 'profile', label: 'Profile & Attendance', href: '/profile.html', roles: ['Employee', 'Supervisor', 'Admin'] },
+    { key: 'admin', label: 'Admin Governance', href: '/admin.html', roles: ['Admin'] }
   ].filter(i => i.roles.includes(user.role));
 
   const sidebar = document.getElementById('sidebar');
@@ -115,9 +126,10 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
           <span>e-Governance Analytics</span>
         </div>
       </div>
-      ${navItems.map(i => `<a class="nav-link ${i.key === pageKey ? 'active' : ''}" href="${i.href}">${i.label}</a>`).join('')}
+      ${navItems.map(i => `<a class="nav-link ${i.key === pageKey ? 'active' : ''}" href="${i.href}">${ICONS[i.key]}<span>${i.label}</span></a>`).join('')}
       <div class="sidebar-footer">
-        <button class="btn btn-ghost btn-sm" onclick="toggleTheme()">Toggle Theme</button>
+        <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${user.id})">My Appraisal Scorecard</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleTheme()">Switch Theme</button>
         <button class="btn btn-danger btn-sm" onclick="logout()">Sign Out</button>
       </div>
     `;
@@ -130,14 +142,158 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
         <button class="menu-btn" onclick="toggleSidebar()">☰</button>
         <strong>${esc(pageTitle)}</strong>
       </div>
-      <div class="user-chip">
-        <span>${esc(user.name)}</span>
-        <span class="role-pill">${esc(user.role)}</span>
+      <div class="topbar-right">
+        <button class="notif-btn" onclick="toggleNotifDrawer()" title="Notifications">
+          ${ICONS.bell}
+          <span class="notif-badge hidden" id="notifBadge">0</span>
+        </button>
+        <div class="user-chip">
+          <span>${esc(user.name)}</span>
+          <span class="role-pill">${esc(user.role)}</span>
+        </div>
       </div>
     `;
   }
 
+  injectGlobalDrawers();
+  loadNotifications();
   return user;
+}
+
+function injectGlobalDrawers() {
+  if (document.getElementById('notifDrawer')) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <aside class="drawer" id="notifDrawer">
+      <div class="card-title">
+        <span>Alerts & Activity</span>
+        <div class="flex-row">
+          <button class="btn btn-ghost btn-sm" onclick="markAllRead()">Mark Read</button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleNotifDrawer()">✕</button>
+        </div>
+      </div>
+      <div id="notifList" style="overflow-y:auto;flex:1;"></div>
+    </aside>
+
+    <div class="modal-backdrop" id="globalModal" onclick="if(event.target===this) closeGlobalModal()">
+      <div class="modal-card" id="globalModalBody"></div>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+}
+
+async function loadNotifications() {
+  try {
+    const data = await API.request('/api/notifications');
+    const badge = document.getElementById('notifBadge');
+    if (badge) {
+      badge.textContent = data.unreadCount;
+      badge.classList.toggle('hidden', data.unreadCount === 0);
+    }
+    const list = document.getElementById('notifList');
+    if (list) {
+      list.innerHTML = data.items.map(n => `
+        <div class="notif-item ${n.is_read ? '' : 'unread'}" onclick="openNotif(${n.id}, '${esc(n.link)}')">
+          <strong>${esc(n.title)}</strong>
+          <div class="stat-sub">${esc(n.message)}</div>
+          <div class="stat-sub" style="font-size:0.7rem;margin-top:4px;">${esc(n.created_at)}</div>
+        </div>
+      `).join('') || '<p class="stat-sub">No notifications yet.</p>';
+    }
+  } catch {}
+}
+
+async function openNotif(id, link) {
+  await API.request(`/api/notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
+  window.location.href = link || '/dashboard.html';
+}
+
+async function markAllRead() {
+  await API.request('/api/notifications/read-all', { method: 'PATCH' });
+  loadNotifications();
+}
+
+function toggleNotifDrawer() {
+  document.getElementById('notifDrawer')?.classList.toggle('open');
+}
+
+function closeGlobalModal() {
+  document.getElementById('globalModal')?.classList.remove('open');
+}
+
+function openEvidenceModal(url, title = 'Supporting Document') {
+  const modal = document.getElementById('globalModal');
+  const body = document.getElementById('globalModalBody');
+  const isImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(url);
+  body.innerHTML = `
+    <div class="card-title">
+      <span>Evidence Preview — ${esc(title)}</span>
+      <div class="flex-row">
+        <a href="${esc(url)}" download class="btn btn-primary btn-sm">Download</a>
+        <button class="btn btn-ghost btn-sm" onclick="closeGlobalModal()">Close</button>
+      </div>
+    </div>
+    ${isImg
+      ? `<img src="${esc(url)}" alt="Evidence" style="width:100%;max-height:68vh;object-fit:contain;border-radius:12px;" />`
+      : `<iframe src="${esc(url)}" style="width:100%;height:65vh;border:1px solid var(--border);border-radius:12px;background:#fff;"></iframe>`
+    }
+  `;
+  modal.classList.add('open');
+}
+
+async function openScorecardModal(userId) {
+  try {
+    const data = await API.request(`/api/analytics/scorecard/${userId}`);
+    const modal = document.getElementById('globalModal');
+    const body = document.getElementById('globalModalBody');
+    body.innerHTML = `
+      <div class="card-title no-print">
+        <span>Official Appraisal Scorecard</span>
+        <div class="flex-row">
+          <button class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <button class="btn btn-ghost btn-sm" onclick="closeGlobalModal()">Close</button>
+        </div>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:14px;padding:18px;">
+        <div class="flex-row" style="justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px;">
+          <div>
+            <div class="stat-label">Government Workforce Appraisal Record</div>
+            <h2 style="font-size:1.25rem;margin-top:2px;">${esc(data.employee.name)}</h2>
+            <div class="stat-sub">${esc(data.employee.employee_code)} • ${esc(data.employee.designation)} • ${esc(data.employee.department_name || 'General')}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="stat-label">Final Weighted Score</div>
+            <div class="stat-value" style="font-size:1.6rem;">${esc(data.totalScore)} pts</div>
+            <span class="badge badge-approved">Grade ${esc(data.appraisal.grade)} — ${esc(data.appraisal.label)}</span>
+          </div>
+        </div>
+        <div class="stat-sub" style="margin-bottom:12px;">
+          <strong>Cycle:</strong> ${esc(data.activeCycle?.name || 'Current Cycle')} &nbsp;|&nbsp;
+          <strong>Supervisor:</strong> ${esc(data.employee.supervisor_name || 'Department Head')} &nbsp;|&nbsp;
+          <strong>Verified Attendance:</strong> ${esc(data.attendanceDays)} day(s)
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>KPI</th><th>Achieved / Target</th><th>Weightage</th><th>Status</th><th>Score</th></tr></thead>
+            <tbody>
+              ${data.logs.map(l => `
+                <tr>
+                  <td><strong>${esc(l.kpi_code)}</strong>: ${esc(l.kpi_title)}</td>
+                  <td>${esc(l.achieved_value)} / ${esc(l.target_value)}</td>
+                  <td>${esc(l.weightage)}%</td>
+                  <td><span class="badge ${badgeClass(l.status)}">${esc(l.status)}</span></td>
+                  <td><strong>${esc(l.final_score)}</strong></td>
+                </tr>
+              `).join('') || '<tr><td colspan="5" class="stat-sub">No KPI submissions recorded in this cycle.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    modal.classList.add('open');
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 function toggleSidebar() {
