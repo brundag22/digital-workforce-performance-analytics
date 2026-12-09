@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supervisor Approvals — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Work Log Verification Queue</span>
+          <select id="statusFilter" style="width:auto;" onchange="loadLogs()">
+            <option value="">All Submissions</option>
+            <option value="Pending Approval" selected>Pending Approval</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th><th>KPI & Task</th><th>Progress</th>
+                <th>Evidence</th><th>Status / Score</th><th>Supervisor Action</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = initProtectedPage('approvals', 'Supervisor Approvals', ['Supervisor', 'Admin']);
+
+    async function loadLogs() {
+      const status = document.getElementById('statusFilter').value;
+      const logs = await API.request('/api/worklogs' + (status ? `?status=${encodeURIComponent(status)}` : ''));
+      document.getElementById('logsBody').innerHTML = logs.map(l => `
+        <tr>
+          <td>
+            <strong>${esc(l.employee_name)}</strong>
+            <div class="stat-sub">${esc(l.employee_code)} • ${esc(l.department_name || '')}</div>
+          </td>
+          <td>
+            <strong>${esc(l.kpi_code)}: ${esc(l.kpi_title)}</strong>
+            <div class="stat-sub">${esc(l.task_description)}</div>
+          </td>
+          <td>${esc(l.achieved_value)} / ${esc(l.target_value)}<div class="stat-sub">Wt: ${esc(l.weightage)}%</div></td>
+          <td>${l.evidence_url ? `<a href="${esc(l.evidence_url)}" target="_blank" style="color:var(--accent);">Inspect File</a>` : '<span class="stat-sub">None</span>'}</td>
+          <td>
+            <span class="badge ${badgeClass(l.status)}">${esc(l.status)}</span>
+            <div class="stat-sub">Score: <strong>${esc(l.final_score)}</strong></div>
+          </td>
+          <td style="min-width:210px;">
+            <input type="text" id="rem-${l.id}" value="${esc(l.supervisor_remarks || '')}" placeholder="Add remarks..." style="margin-bottom:6px;padding:7px 9px;font-size:0.82rem;" />
+            <div class="flex-row">
+              <button class="btn btn-success btn-sm" onclick="reviewLog(${l.id}, 'Approved')">Approve</button>
+              <button class="btn btn-danger btn-sm" onclick="reviewLog(${l.id}, 'Rejected')">Reject</button>
+            </div>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="stat-sub">No matching submissions.</td></tr>';
+    }
+
+    async function reviewLog(id, status) {
+      try {
+        const supervisor_remarks = document.getElementById(`rem-${id}`).value.trim();
+        await API.request(`/api/worklogs/${id}/review`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status, supervisor_remarks })
+        });
+        showToast(`Submission marked as ${status}`);
+        loadLogs();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    if (user) loadLogs();
+  </script>
+</body>
+</html>

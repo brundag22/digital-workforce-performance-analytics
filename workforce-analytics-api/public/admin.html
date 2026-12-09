@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-title">Configure Department</div>
+          <form id="deptForm">
+            <div class="form-group">
+              <label>Department Name</label>
+              <input type="text" id="deptName" placeholder="e.g. Health & Sanitation" required />
+            </div>
+            <div class="grid grid-2">
+              <div class="form-group">
+                <label>Short Code</label>
+                <input type="text" id="deptCode" placeholder="e.g. HLT" required />
+              </div>
+              <div class="form-group">
+                <label>Department Head</label>
+                <input type="text" id="deptHead" placeholder="e.g. Dr. S. Rao" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Add Department</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-title">Appraisal Cycle Configuration</div>
+          <form id="cycleForm">
+            <div class="form-group">
+              <label>Cycle Name</label>
+              <input type="text" id="cycleTitle" placeholder="e.g. Q1 2027 Performance Cycle" required />
+            </div>
+            <div class="grid grid-2">
+              <div class="form-group">
+                <label>Start Date</label>
+                <input type="date" id="cycleStart" required />
+              </div>
+              <div class="form-group">
+                <label>End Date</label>
+                <input type="date" id="cycleEnd" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Activate New Cycle</button>
+          </form>
+        </section>
+      </div>
+
+      <section class="card mt-16">
+        <div class="card-title">User & Role Management</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Code</th><th>Name & Email</th><th>Department</th><th>Role</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card mt-16">
+        <div class="card-title">System Audit Trail</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Timestamp</th><th>User</th><th>Role</th><th>Action</th><th>Details</th></tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = initProtectedPage('admin', 'Admin Control Panel', ['Admin']);
+
+    async function loadAdmin() {
+      const [users, audits] = await Promise.all([
+        API.request('/api/admin/users'),
+        API.request('/api/admin/audit-logs')
+      ]);
+
+      document.getElementById('usersBody').innerHTML = users.map(u => `
+        <tr>
+          <td><strong>${esc(u.employee_code)}</strong></td>
+          <td><strong>${esc(u.name)}</strong><div class="stat-sub">${esc(u.email)}</div></td>
+          <td>${esc(u.department_name || '-')}</td>
+          <td>
+            <select id="role-${u.id}" style="padding:6px;font-size:0.8rem;">
+              <option ${u.role === 'Employee' ? 'selected' : ''}>Employee</option>
+              <option ${u.role === 'Supervisor' ? 'selected' : ''}>Supervisor</option>
+              <option ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
+            </select>
+          </td>
+          <td>
+            <select id="stat-${u.id}" style="padding:6px;font-size:0.8rem;">
+              <option ${u.employment_status === 'Active' ? 'selected' : ''}>Active</option>
+              <option ${u.employment_status === 'On Leave' ? 'selected' : ''}>On Leave</option>
+              <option ${u.employment_status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+            </select>
+          </td>
+          <td><button class="btn btn-primary btn-sm" onclick="updateUser(${u.id})">Update</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('auditBody').innerHTML = audits.map(a => `
+        <tr>
+          <td class="stat-sub">${esc(a.created_at)}</td>
+          <td><strong>${esc(a.user_name)}</strong></td>
+          <td><span class="role-pill">${esc(a.role)}</span></td>
+          <td><code>${esc(a.action)}</code></td>
+          <td>${esc(a.details)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function updateUser(id) {
+      try {
+        await API.request(`/api/admin/users/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            role: document.getElementById(`role-${id}`).value,
+            employment_status: document.getElementById(`stat-${id}`).value
+          })
+        });
+        showToast('User role/status updated');
+        loadAdmin();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('deptForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await API.request('/api/admin/departments', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('deptName').value.trim(),
+            code: document.getElementById('deptCode').value.trim(),
+            head_name: document.getElementById('deptHead').value.trim() || 'Unassigned'
+          })
+        });
+        e.target.reset();
+        showToast('Department added');
+        loadAdmin();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('cycleForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await API.request('/api/admin/cycles', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('cycleTitle').value.trim(),
+            start_date: document.getElementById('cycleStart').value,
+            end_date: document.getElementById('cycleEnd').value
+          })
+        });
+        e.target.reset();
+        showToast('New appraisal cycle activated');
+        loadAdmin();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    if (user) loadAdmin();
+  </script>
+</body>
+</html>

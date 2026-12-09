@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KPI Management — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <section class="card hidden" id="createKpiCard" style="margin-bottom:16px;">
+        <div class="card-title">Create & Assign New KPI</div>
+        <form id="kpiForm" class="grid grid-2">
+          <div class="form-group">
+            <label>KPI Title</label>
+            <input type="text" id="kpiTitle" placeholder="e.g. Monthly Case Disposal Rate" required />
+          </div>
+          <div class="form-group">
+            <label>Category</label>
+            <input type="text" id="kpiCategory" placeholder="Service Delivery / Compliance" required />
+          </div>
+          <div class="form-group">
+            <label>Assigned Department</label>
+            <select id="kpiDept"></select>
+          </div>
+          <div class="form-group">
+            <label>Evaluation Cycle</label>
+            <select id="kpiCycle">
+              <option value="Monthly">Monthly</option>
+              <option value="Quarterly" selected>Quarterly</option>
+              <option value="Annual">Annual</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Target Value (Numeric)</label>
+            <input type="number" step="any" id="kpiTarget" placeholder="e.g. 50" required />
+          </div>
+          <div class="form-group">
+            <label>Weightage (%)</label>
+            <input type="number" step="any" id="kpiWeight" placeholder="e.g. 25" required />
+          </div>
+          <div class="form-group" style="grid-column:1 / -1;">
+            <label>Description</label>
+            <textarea id="kpiDesc" rows="2" placeholder="Clear measurement criteria"></textarea>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Save KPI</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Active KPI Registry</span>
+          <select id="deptFilter" style="width:auto;" onchange="loadKPIs()"></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th><th>Title & Description</th><th>Department</th>
+                <th>Target</th><th>Weightage</th><th>Cycle</th><th id="actionCol" class="hidden">Action</th>
+              </tr>
+            </thead>
+            <tbody id="kpiTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = initProtectedPage('kpis', 'KPI Management');
+
+    if (user && ['Admin', 'Supervisor'].includes(user.role)) {
+      document.getElementById('createKpiCard').classList.remove('hidden');
+    }
+    if (user && user.role === 'Admin') {
+      document.getElementById('actionCol').classList.remove('hidden');
+    }
+
+    async function loadDepartments() {
+      const depts = await API.request('/api/admin/departments');
+      document.getElementById('kpiDept').innerHTML = depts.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+      document.getElementById('deptFilter').innerHTML =
+        '<option value="">All Departments</option>' +
+        depts.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+    }
+
+    async function loadKPIs() {
+      const deptId = document.getElementById('deptFilter').value;
+      const kpis = await API.request('/api/kpis' + (deptId ? `?department_id=${deptId}` : ''));
+      document.getElementById('kpiTableBody').innerHTML = kpis.map(k => `
+        <tr>
+          <td><strong>${esc(k.kpi_code)}</strong></td>
+          <td><strong>${esc(k.title)}</strong><div class="stat-sub">${esc(k.category)} — ${esc(k.description || 'No description')}</div></td>
+          <td>${esc(k.department_name || 'All')}</td>
+          <td>${esc(k.target_value)}</td>
+          <td><span class="role-pill">${esc(k.weightage)}%</span></td>
+          <td>${esc(k.evaluation_cycle)}</td>
+          ${user.role === 'Admin' ? `<td><button class="btn btn-danger btn-sm" onclick="deleteKPI(${k.id})">Delete</button></td>` : ''}
+        </tr>
+      `).join('') || '<tr><td colspan="7" class="stat-sub">No KPIs found.</td></tr>';
+    }
+
+    async function deleteKPI(id) {
+      if (!confirm('Delete this KPI and its logs?')) return;
+      try {
+        await API.request(`/api/kpis/${id}`, { method: 'DELETE' });
+        showToast('KPI deleted');
+        loadKPIs();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('kpiForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await API.request('/api/kpis', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('kpiTitle').value.trim(),
+            category: document.getElementById('kpiCategory').value.trim(),
+            department_id: Number(document.getElementById('kpiDept').value),
+            evaluation_cycle: document.getElementById('kpiCycle').value,
+            target_value: Number(document.getElementById('kpiTarget').value),
+            weightage: Number(document.getElementById('kpiWeight').value),
+            description: document.getElementById('kpiDesc').value.trim()
+          })
+        });
+        e.target.reset();
+        showToast('KPI created successfully');
+        loadKPIs();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    if (user) loadDepartments().then(loadKPIs);
+  </script>
+</body>
+</html>
