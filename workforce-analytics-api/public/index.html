@@ -3,81 +3,117 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login — Digital Workforce Analytics</title>
+  <title>Digital Workforce Performance Analytics Portal</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <div class="auth-wrap">
-    <div class="card auth-card">
-      <div class="brand" style="border:none;padding:0 0 14px;">
-        <div class="brand-mark">DW</div>
+    <div class="grid grid-2" style="width:100%;max-width:960px;align-items:stretch;">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;padding:28px;">
         <div>
-          <h1>Digital Workforce Platform</h1>
-          <span>KPI-Driven e-Governance Performance Portal</span>
+          <div class="brand" style="border:none;padding:0 0 16px;">
+            <div class="brand-mark">DW</div>
+            <div>
+              <h1>Digital Workforce Platform</h1>
+              <span>e-Governance KPI & Appraisal Intelligence</span>
+            </div>
+          </div>
+
+          <h2 style="font-size:1.55rem;line-height:1.25;margin-bottom:12px;">
+            Objective, Data-Driven Public Sector Performance
+          </h2>
+          <p class="stat-sub" style="font-size:0.9rem;margin-bottom:20px;">
+            Centralize departmental KPIs, verify field submissions with documentary proof, automate weighted appraisal scoring, and export audit-ready compliance reports.
+          </p>
+
+          <div class="grid grid-2" style="gap:10px;margin-bottom:18px;">
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--accent);font-size:0.88rem;">Weighted KPI Engine</strong>
+              <div class="stat-sub">Automated target-to-weightage scoring & A+ to D grading.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--accent-2);font-size:0.88rem;">Evidence Verification</strong>
+              <div class="stat-sub">Document upload & inline supervisor preview queue.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--success);font-size:0.88rem;">Live Executive Charts</strong>
+              <div class="stat-sub">Department benchmarks, trend lines & official scorecards.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--warning);font-size:0.88rem;">Full Audit Trail</strong>
+              <div class="stat-sub">Immutable activity logging & role-based access control.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="demo-box" style="margin-top:0;">
+          <strong>1-Click Instant Demo Access</strong> (Auto-signs into live role workspace)
+          <div class="demo-btns">
+            <button type="button" class="btn btn-primary btn-sm" onclick="switchDemoAccount('employee@gov.in')">Enter as Employee</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="switchDemoAccount('supervisor@gov.in')">Enter as Supervisor</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="switchDemoAccount('admin@gov.in')">Enter as Admin</button>
+          </div>
         </div>
       </div>
 
-      <div class="tabs">
-        <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
-        <button class="tab-btn" id="tabReg" onclick="switchTab('register')">Register</button>
-      </div>
+      <div class="card" style="padding:28px;">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+          <button class="tab-btn" id="tabReg" onclick="switchTab('register')">Create Account</button>
+        </div>
 
-      <form id="loginForm">
-        <div class="form-group">
-          <label>Government Email</label>
-          <input type="email" id="loginEmail" placeholder="employee@gov.in" required />
-        </div>
-        <div class="form-group">
-          <label>Password</label>
-          <input type="password" id="loginPassword" placeholder="Enter password" required />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Portal</button>
-      </form>
-
-      <form id="regForm" class="hidden">
-        <div class="form-group">
-          <label>Full Name</label>
-          <input type="text" id="regName" placeholder="e.g. Kavya Rao" required />
-        </div>
-        <div class="form-group">
-          <label>Government Email</label>
-          <input type="email" id="regEmail" placeholder="kavya@gov.in" required />
-        </div>
-        <div class="form-group">
-          <label>Password</label>
-          <input type="password" id="regPassword" minlength="6" required />
-        </div>
-        <div class="grid grid-2">
+        <form id="loginForm">
           <div class="form-group">
-            <label>Role</label>
-            <select id="regRole">
-              <option value="Employee">Employee</option>
-              <option value="Supervisor">Supervisor</option>
-              <option value="Admin">Admin</option>
-            </select>
+            <label>Government Email</label>
+            <input type="email" id="loginEmail" placeholder="employee@gov.in" required />
           </div>
           <div class="form-group">
-            <label>Department</label>
-            <select id="regDept">
-              <option value="1">Revenue & Citizen Services</option>
-              <option value="2">Public Works & Infrastructure</option>
-              <option value="3">Digital Governance & IT</option>
-            </select>
+            <label>Password</label>
+            <input type="password" id="loginPassword" placeholder="Enter password" required />
           </div>
-        </div>
-        <div class="form-group">
-          <label>Designation</label>
-          <input type="text" id="regDesignation" placeholder="e.g. Field Officer" required />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
-      </form>
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In to Workspace</button>
+        </form>
 
-      <div class="demo-box">
-        <strong>Quick Demo Credentials</strong> (Password: <code>Password@123</code>)
-        <div class="demo-btns">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('employee@gov.in')">Employee</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('supervisor@gov.in')">Supervisor</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemo('admin@gov.in')">Admin</button>
+        <form id="regForm" class="hidden">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="regName" placeholder="e.g. Brunda G" required />
+          </div>
+          <div class="form-group">
+            <label>Government Email</label>
+            <input type="email" id="regEmail" placeholder="brunda@gov.in" required />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="regPassword" minlength="6" placeholder="Minimum 6 characters" required />
+          </div>
+          <div class="grid grid-2">
+            <div class="form-group">
+              <label>Role</label>
+              <select id="regRole">
+                <option value="Employee">Employee</option>
+                <option value="Supervisor">Supervisor</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Department</label>
+              <select id="regDept">
+                <option value="1">Revenue & Citizen Services</option>
+                <option value="2">Public Works & Infrastructure</option>
+                <option value="3">Digital Governance & IT</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Designation</label>
+            <input type="text" id="regDesignation" placeholder="e.g. Field Officer" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Create Account & Launch</button>
+        </form>
+
+        <div style="margin-top:16px;text-align:center;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="toggleTheme()">Toggle Light / Dark Mode</button>
         </div>
       </div>
     </div>
@@ -85,7 +121,18 @@
 
   <script src="/js/app.js"></script>
   <script>
-    if (API.getToken() && API.getUser()) window.location.href = '/dashboard.html';
+    // Verify any existing token against the live database before redirecting
+    (async () => {
+      if (API.getToken() && API.getUser()) {
+        try {
+          const fresh = await API.request('/api/auth/me');
+          API.setSession(API.getToken(), fresh);
+          window.location.href = '/dashboard.html';
+        } catch {
+          API.clearSession();
+        }
+      }
+    })();
 
     function switchTab(tab) {
       const isLogin = tab === 'login';
@@ -93,12 +140,6 @@
       document.getElementById('regForm').classList.toggle('hidden', isLogin);
       document.getElementById('tabLogin').classList.toggle('active', isLogin);
       document.getElementById('tabReg').classList.toggle('active', !isLogin);
-    }
-
-    function fillDemo(email) {
-      switchTab('login');
-      document.getElementById('loginEmail').value = email;
-      document.getElementById('loginPassword').value = 'Password@123';
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {

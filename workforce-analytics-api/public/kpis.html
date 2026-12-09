@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KPI Management — Digital Workforce Analytics</title>
+  <title>KPI Registry — Digital Workforce Analytics</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -13,8 +13,10 @@
     <main class="main-area">
       <header class="topbar" id="topbar"></header>
 
+      <section class="grid grid-4" id="kpiSummaryCards" style="margin-bottom:16px;"></section>
+
       <section class="card hidden" id="createKpiCard" style="margin-bottom:16px;">
-        <div class="card-title">Create & Assign New KPI</div>
+        <div class="card-title">Create & Assign New Department KPI</div>
         <form id="kpiForm" class="grid grid-2">
           <div class="form-group">
             <label>KPI Title</label>
@@ -45,44 +47,31 @@
             <input type="number" step="any" id="kpiWeight" placeholder="e.g. 25" required />
           </div>
           <div class="form-group" style="grid-column:1 / -1;">
-            <label>Description</label>
-            <textarea id="kpiDesc" rows="2" placeholder="Clear measurement criteria"></textarea>
+            <label>Measurement Criteria & SLA Guidelines</label>
+            <textarea id="kpiDesc" rows="2" placeholder="Define clear verification standards for this KPI"></textarea>
           </div>
           <div>
-            <button type="submit" class="btn btn-primary">Save KPI</button>
+            <button type="submit" class="btn btn-primary">Publish KPI Benchmark</button>
           </div>
         </form>
       </section>
 
       <section class="card">
         <div class="card-title">
-          <span>Active KPI Registry</span>
+          <span>Department KPI Matrix</span>
           <select id="deptFilter" style="width:auto;" onchange="loadKPIs()"></select>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Code</th><th>Title & Description</th><th>Department</th>
-                <th>Target</th><th>Weightage</th><th>Cycle</th><th id="actionCol" class="hidden">Action</th>
-              </tr>
-            </thead>
-            <tbody id="kpiTableBody"></tbody>
-          </table>
-        </div>
+        <div class="grid grid-2" id="kpiCardGrid"></div>
       </section>
     </main>
   </div>
 
   <script src="/js/app.js"></script>
   <script>
-    const user = initProtectedPage('kpis', 'KPI Management');
+    const user = initProtectedPage('kpis', 'KPI Registry & Benchmarks');
 
     if (user && ['Admin', 'Supervisor'].includes(user.role)) {
       document.getElementById('createKpiCard').classList.remove('hidden');
-    }
-    if (user && user.role === 'Admin') {
-      document.getElementById('actionCol').classList.remove('hidden');
     }
 
     async function loadDepartments() {
@@ -96,17 +85,46 @@
     async function loadKPIs() {
       const deptId = document.getElementById('deptFilter').value;
       const kpis = await API.request('/api/kpis' + (deptId ? `?department_id=${deptId}` : ''));
-      document.getElementById('kpiTableBody').innerHTML = kpis.map(k => `
-        <tr>
-          <td><strong>${esc(k.kpi_code)}</strong></td>
-          <td><strong>${esc(k.title)}</strong><div class="stat-sub">${esc(k.category)} — ${esc(k.description || 'No description')}</div></td>
-          <td>${esc(k.department_name || 'All')}</td>
-          <td>${esc(k.target_value)}</td>
-          <td><span class="role-pill">${esc(k.weightage)}%</span></td>
-          <td>${esc(k.evaluation_cycle)}</td>
-          ${user.role === 'Admin' ? `<td><button class="btn btn-danger btn-sm" onclick="deleteKPI(${k.id})">Delete</button></td>` : ''}
-        </tr>
-      `).join('') || '<tr><td colspan="7" class="stat-sub">No KPIs found.</td></tr>';
+
+      const totalWeight = kpis.reduce((s, k) => s + Number(k.weightage || 0), 0);
+      const deptsCount = new Set(kpis.map(k => k.department_name)).size;
+
+      document.getElementById('kpiSummaryCards').innerHTML = [
+        { label: 'Active KPIs', val: kpis.length, sub: 'Standardized benchmarks' },
+        { label: 'Allocated Weightage', val: `${totalWeight}%`, sub: deptId ? 'Department total' : 'Across filtered scope' },
+        { label: 'Covered Departments', val: deptsCount, sub: 'Active service units' },
+        { label: 'Primary Cycle', val: kpis[0]?.evaluation_cycle || 'Quarterly', sub: 'Evaluation cadence' }
+      ].map(c => `
+        <div class="card">
+          <div class="stat-label">${esc(c.label)}</div>
+          <div class="stat-value">${esc(c.val)}</div>
+          <div class="stat-sub">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('kpiCardGrid').innerHTML = kpis.map(k => `
+        <div style="padding:16px;border:1px solid var(--border);border-radius:14px;background:rgba(2,6,23,0.22);display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+          <div>
+            <div class="flex-row" style="justify-content:space-between;margin-bottom:6px;">
+              <span class="badge badge-approved">${esc(k.kpi_code)} • ${esc(k.category)}</span>
+              <span class="role-pill">${esc(k.weightage)}% Weightage</span>
+            </div>
+            <h3 style="font-size:1rem;margin-bottom:4px;">${esc(k.title)}</h3>
+            <p class="stat-sub">${esc(k.description || 'Standard departmental SLA target')}</p>
+          </div>
+          <div>
+            <div class="flex-row" style="justify-content:space-between;font-size:0.8rem;margin-bottom:4px;">
+              <span>Dept: <strong>${esc(k.department_name || 'All')}</strong></span>
+              <span>Target: <strong>${esc(k.target_value)}</strong> (${esc(k.evaluation_cycle)})</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, k.weightage * 2)}%;"></div></div>
+            <div class="flex-row" style="justify-content:space-between;margin-top:10px;">
+              <a href="/submit.html" class="btn btn-primary btn-sm">Log Progress</a>
+              ${user.role === 'Admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteKPI(${k.id})">Remove</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('') || '<p class="stat-sub">No KPIs found for this department.</p>';
     }
 
     async function deleteKPI(id) {
@@ -136,7 +154,7 @@
           })
         });
         e.target.reset();
-        showToast('KPI created successfully');
+        showToast('KPI published & employees notified');
         loadKPIs();
       } catch (err) {
         showToast(err.message, true);

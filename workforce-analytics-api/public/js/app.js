@@ -65,7 +65,7 @@ function showToast(msg, isError = false) {
   el.style.borderColor = isError ? 'var(--danger)' : 'var(--accent)';
   el.style.display = 'block';
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+  window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
 }
 
 function applyTheme() {
@@ -93,6 +93,19 @@ const ICONS = {
   admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
   bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
 };
+
+async function switchDemoAccount(email) {
+  try {
+    const data = await API.request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: 'Password@123' })
+    });
+    API.setSession(data.token, data.user);
+    window.location.href = '/dashboard.html';
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
 
 function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supervisor', 'Admin']) {
   applyTheme();
@@ -128,6 +141,12 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
       </div>
       ${navItems.map(i => `<a class="nav-link ${i.key === pageKey ? 'active' : ''}" href="${i.href}">${ICONS[i.key]}<span>${i.label}</span></a>`).join('')}
       <div class="sidebar-footer">
+        <div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Quick Role Switch</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
+          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('employee@gov.in')">Emp</button>
+          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('supervisor@gov.in')">Sup</button>
+          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('admin@gov.in')">Adm</button>
+        </div>
         <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${user.id})">My Appraisal Scorecard</button>
         <button class="btn btn-ghost btn-sm" onclick="toggleTheme()">Switch Theme</button>
         <button class="btn btn-danger btn-sm" onclick="logout()">Sign Out</button>
@@ -148,12 +167,21 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
           <span class="notif-badge hidden" id="notifBadge">0</span>
         </button>
         <div class="user-chip">
-          <span>${esc(user.name)}</span>
-          <span class="role-pill">${esc(user.role)}</span>
+          <span id="topbarUserName">${esc(user.name)}</span>
+          <span class="role-pill" id="topbarUserRole">${esc(user.role)}</span>
         </div>
       </div>
     `;
   }
+
+  // Sync live user identity from backend so cached name/role never goes stale
+  API.request('/api/auth/me').then(fresh => {
+    API.setSession(API.getToken(), { ...user, ...fresh });
+    const nameEl = document.getElementById('topbarUserName');
+    const roleEl = document.getElementById('topbarUserRole');
+    if (nameEl) nameEl.textContent = fresh.name;
+    if (roleEl) roleEl.textContent = fresh.role;
+  }).catch(() => {});
 
   injectGlobalDrawers();
   loadNotifications();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Panel — Digital Workforce Analytics</title>
+  <title>Admin Governance — Digital Workforce Analytics</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -13,9 +13,11 @@
     <main class="main-area">
       <header class="topbar" id="topbar"></header>
 
+      <section class="grid grid-4" id="adminStats" style="margin-bottom:16px;"></section>
+
       <div class="grid grid-2">
         <section class="card">
-          <div class="card-title">Configure Department</div>
+          <div class="card-title">Configure Department Unit</div>
           <form id="deptForm">
             <div class="form-group">
               <label>Department Name</label>
@@ -58,11 +60,11 @@
       </div>
 
       <section class="card mt-16">
-        <div class="card-title">User & Role Management</div>
+        <div class="card-title">Workforce Directory & Role Governance</div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Code</th><th>Name & Email</th><th>Department</th><th>Role</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Code</th><th>Officer</th><th>Department</th><th>Role</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody id="usersBody"></tbody>
           </table>
@@ -70,7 +72,7 @@
       </section>
 
       <section class="card mt-16">
-        <div class="card-title">System Audit Trail</div>
+        <div class="card-title">Immutable System Audit Trail</div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -85,13 +87,29 @@
 
   <script src="/js/app.js"></script>
   <script>
-    const user = initProtectedPage('admin', 'Admin Control Panel', ['Admin']);
+    const user = initProtectedPage('admin', 'Admin Governance Panel', ['Admin']);
 
     async function loadAdmin() {
-      const [users, audits] = await Promise.all([
+      const [depts, cycles, users, audits] = await Promise.all([
+        API.request('/api/admin/departments'),
+        API.request('/api/admin/cycles'),
         API.request('/api/admin/users'),
         API.request('/api/admin/audit-logs')
       ]);
+
+      const activeCycle = cycles.find(c => c.is_active) || cycles[0];
+      document.getElementById('adminStats').innerHTML = [
+        { label: 'Departments', val: depts.length, sub: 'Configured units' },
+        { label: 'Registered Staff', val: users.length, sub: 'Across all roles' },
+        { label: 'Active Cycle', val: activeCycle?.cycle_type || 'Quarterly', sub: activeCycle?.name || 'Default' },
+        { label: 'Audit Events', val: audits.length, sub: 'Logged system actions' }
+      ].map(c => `
+        <div class="card">
+          <div class="stat-label">${esc(c.label)}</div>
+          <div class="stat-value">${esc(c.val)}</div>
+          <div class="stat-sub">${esc(c.sub)}</div>
+        </div>
+      `).join('');
 
       document.getElementById('usersBody').innerHTML = users.map(u => `
         <tr>
@@ -112,7 +130,10 @@
               <option ${u.employment_status === 'Inactive' ? 'selected' : ''}>Inactive</option>
             </select>
           </td>
-          <td><button class="btn btn-primary btn-sm" onclick="updateUser(${u.id})">Update</button></td>
+          <td class="flex-row">
+            <button class="btn btn-primary btn-sm" onclick="updateUser(${u.id})">Save</button>
+            <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${u.id})">Scorecard</button>
+          </td>
         </tr>
       `).join('');
 
@@ -136,7 +157,7 @@
             employment_status: document.getElementById(`stat-${id}`).value
           })
         });
-        showToast('User role/status updated');
+        showToast('User role & status updated');
         loadAdmin();
       } catch (err) {
         showToast(err.message, true);
