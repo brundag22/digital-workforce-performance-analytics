@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics & Scorecards — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <div class="card flex-row no-print" style="justify-content:space-between;margin-bottom:16px;">
+        <div>
+          <strong>Audit-Ready Performance Analytics & Appraisal History</strong>
+          <div class="stat-sub">Filter by evaluation cycle, compare departments, and download multi-sheet Excel or PDF reports</div>
+        </div>
+        <div class="flex-row">
+          <select id="cycleFilter" style="width:auto;padding:7px 10px;font-size:0.84rem;" onchange="loadAnalytics()"></select>
+          <button class="btn btn-ghost btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <button class="btn btn-primary btn-sm hidden" id="exportXlsxBtn" onclick="exportExcel()">Export Excel (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-bottom:16px;">
+        <section class="card">
+          <div class="card-title">Department Achievement Comparison (%)</div>
+          <div class="chart-box"><canvas id="deptChart"></canvas></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">My Appraisal History Across Cycles</div>
+          <div id="historyList"></div>
+        </section>
+      </div>
+
+      <section class="card" style="margin-bottom:16px;">
+        <div class="card-title">Department Productivity & KPI Allocation</div>
+        <div class="grid grid-2" id="deptCards"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">Employee Appraisal Leaderboard & Automated Grading</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th><th>Officer</th><th>Department</th>
+                <th>Approved Logs</th><th>Avg KPI %</th><th>Weighted Score</th><th>Appraisal Grade</th><th class="no-print">Certificate</th>
+              </tr>
+            </thead>
+            <tbody id="leaderBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = initProtectedPage('reports', 'Analytics & Scorecards');
+    let deptChartInst = null;
+
+    if (user && ['Supervisor', 'Admin'].includes(user.role)) {
+      document.getElementById('exportXlsxBtn').classList.remove('hidden');
+    }
+
+    async function exportExcel() {
+      try {
+        await API.download('/api/analytics/export/xlsx', 'workforce-performance-report.xlsx');
+        showToast('Multi-sheet Excel (.xlsx) report downloaded');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function initCycles() {
+      const cycles = await API.request('/api/admin/cycles');
+      document.getElementById('cycleFilter').innerHTML =
+        '<option value="">All Appraisal Cycles</option>' +
+        cycles.map(c => `<option value="${c.id}" ${c.is_active ? 'selected' : ''}>${esc(c.name)} (${esc(c.cycle_type)})</option>`).join('');
+    }
+
+    async function loadAnalytics() {
+      try {
+        const cid = document.getElementById('cycleFilter').value;
+        const q = cid ? `?cycle_id=${cid}` : '';
+        const [depts, board, history] = await Promise.all([
+          API.request('/api/analytics/departments' + q),
+          API.request('/api/analytics/leaderboard' + q),
+          API.request(`/api/analytics/history/${user.id}`)
+        ]);
+
+        if (typeof Chart !== 'undefined') {
+          if (deptChartInst) deptChartInst.destroy();
+          deptChartInst = new Chart(document.getElementById('deptChart'), {
+            type: 'bar',
+            data: {
+              labels: depts.map(d => d.code),
+              datasets: [{
+                label: 'Avg KPI Achievement %',
+                data: depts.map(d => d.avg_achievement),
+                backgroundColor: ['#38bdf8', '#818cf8', '#34d399'],
+                borderRadius: 8
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' }, beginAtZero: true, max: 100 }
+              }
+            }
+          });
+        }
+
+        document.getElementById('historyList').innerHTML = history.map(h => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <strong>${esc(h.name)}</strong>
+              <div class="stat-sub">${esc(h.cycle_type)} • ${esc(h.approved_count)}/${esc(h.submissions)} approved logs</div>
+            </div>
+            <div style="text-align:right;">
+              <strong>${esc(h.cycle_score)} pts</strong>
+              <div><span class="badge badge-approved">Grade ${esc(h.grade)}</span></div>
+            </div>
+          </div>
+        `).join('') || '<p class="stat-sub">No cycle history recorded yet.</p>';
+
+        document.getElementById('deptCards').innerHTML = depts.map(d => `
+          <div style="padding:12px;border:1px solid var(--border);border-radius:12px;">
+            <div class="flex-row" style="justify-content:space-between;">
+              <strong>${esc(d.name)} (${esc(d.code)})</strong>
+              <span class="role-pill">${esc(d.avg_achievement)}% avg</span>
+            </div>
+            <div class="stat-sub">${esc(d.employee_count)} officers • ${esc(d.approved_submissions)}/${esc(d.total_submissions)} approved • KPI Weightage: ${esc(d.allocated_weightage)}%</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, d.avg_achievement)}%;"></div></div>
+          </div>
+        `).join('');
+
+        document.getElementById('leaderBody').innerHTML = board.map((r, i) => `
+          <tr>
+            <td><strong>#${i + 1}</strong></td>
+            <td><strong>${esc(r.name)}</strong><div class="stat-sub">${esc(r.employee_code)} • ${esc(r.designation)}</div></td>
+            <td>${esc(r.department_name || '-')}</td>
+            <td>${esc(r.approved_logs)} / ${esc(r.total_logs)}</td>
+            <td>${esc(r.avg_kpi_achievement)}%</td>
+            <td><strong>${esc(r.total_score)}</strong></td>
+            <td><span class="badge ${r.total_score >= 70 ? 'badge-approved' : r.total_score >= 50 ? 'badge-pending' : 'badge-rejected'}">${esc(r.grade)} • ${esc(r.label)}</span></td>
+            <td class="no-print"><button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${r.id})">View Scorecard</button></td>
+          </tr>
+        `).join('') || '<tr><td colspan="8" class="stat-sub">No employee records available yet.</td></tr>';
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    if (user) initCycles().then(loadAnalytics);
+  </script>
+</body>
+</html>

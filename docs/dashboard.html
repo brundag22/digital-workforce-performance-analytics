@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Executive Dashboard — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <div class="card flex-row" style="justify-content:space-between;margin-bottom:16px;">
+        <div>
+          <div class="stat-label">Active Evaluation Cycle</div>
+          <strong id="cycleName">Loading...</strong>
+        </div>
+        <div class="flex-row">
+          <button class="btn btn-success btn-sm" onclick="markAttendance('checkin')">Check In</button>
+          <button class="btn btn-ghost btn-sm" onclick="markAttendance('checkout')">Check Out</button>
+          <a href="submit.html" class="btn btn-primary btn-sm">+ Submit Work Log</a>
+        </div>
+      </div>
+
+      <section class="grid grid-4" id="statsGrid"></section>
+
+      <div class="grid grid-2 mt-16">
+        <section class="card">
+          <div class="card-title">
+            <span>Performance Trajectory (Weighted Points)</span>
+            <span class="role-pill">Live Trend</span>
+          </div>
+          <div class="chart-box"><canvas id="trendChart"></canvas></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Submission Verification Breakdown</span>
+            <span class="role-pill">Audit Status</span>
+          </div>
+          <div class="chart-box"><canvas id="statusChart"></canvas></div>
+        </section>
+      </div>
+
+      <div class="grid grid-2 mt-16">
+        <section class="card">
+          <div class="card-title">
+            <span>Top Performers & Appraisal Grades</span>
+            <a href="reports.html" class="btn btn-ghost btn-sm">Full Analytics</a>
+          </div>
+          <div id="topPerformers"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Recent Work Submissions</span>
+            <a href="submit.html" class="btn btn-ghost btn-sm">Submit New</a>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>KPI</th><th>Achieved</th><th>Score</th><th>Status</th></tr>
+              </thead>
+              <tbody id="recentLogs"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = initProtectedPage('dashboard', 'Executive Dashboard');
+
+    async function markAttendance(type) {
+      try {
+        const res = await API.request(`/api/admin/attendance/${type}`, { method: 'POST' });
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function renderCharts(overview) {
+      if (typeof Chart === 'undefined') return;
+      const tickColor = '#94a3b8';
+
+      new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+          labels: overview.trends.length ? overview.trends.map(t => t.day.slice(5)) : ['Today'],
+          datasets: [{
+            label: 'Weighted Score Earned',
+            data: overview.trends.length ? overview.trends.map(t => t.daily_score) : [0],
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56, 189, 248, 0.18)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: tickColor }, grid: { color: 'rgba(148,163,184,0.1)' }, beginAtZero: true }
+          }
+        }
+      });
+
+      const sb = overview.statusBreakdown;
+      const hasData = sb.approved + sb.pending + sb.rejected > 0;
+      new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: hasData ? ['Approved', 'Pending Approval', 'Rejected'] : ['No Submissions Yet'],
+          datasets: [{
+            data: hasData ? [sb.approved, sb.pending, sb.rejected] : [1],
+            backgroundColor: hasData ? ['#34d399', '#fbbf24', '#f87171'] : ['rgba(148,163,184,0.25)'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: { legend: { position: 'bottom', labels: { color: tickColor } } }
+        }
+      });
+    }
+
+    async function loadDashboard() {
+      try {
+        const [overview, board, logs] = await Promise.all([
+          API.request('/api/analytics/overview'),
+          API.request('/api/analytics/leaderboard'),
+          API.request(user.role === 'Employee' ? '/api/worklogs/my' : '/api/worklogs')
+        ]);
+
+        document.getElementById('cycleName').textContent = overview.activeCycle
+          ? `${overview.activeCycle.name} (${overview.activeCycle.start_date} to ${overview.activeCycle.end_date})`
+          : 'No active cycle';
+
+        const cards = user.role === 'Employee'
+          ? [
+              { label: 'Cumulative Score', val: overview.personal.my_score, sub: `Grade ${overview.personal.appraisal.grade} • ${overview.personal.appraisal.label}` },
+              { label: 'Approved Logs', val: overview.personal.my_approved || 0, sub: 'Verified by supervisor' },
+              { label: 'Pending Reviews', val: overview.personal.my_pending || 0, sub: 'Awaiting validation' },
+              { label: 'Platform Compliance', val: `${overview.platform.complianceRate}%`, sub: `${overview.platform.totalKPIs} active KPIs` }
+            ]
+          : [
+              { label: 'Active Workforce', val: overview.platform.totalEmployees, sub: 'Registered officers' },
+              { label: 'Pending Approvals', val: overview.platform.pendingLogs, sub: 'Requires supervisor sign-off' },
+              { label: 'KPI Compliance Rate', val: `${overview.platform.complianceRate}%`, sub: `${overview.platform.approvedLogs} of ${overview.platform.totalLogs} verified` },
+              { label: 'Configured KPIs', val: overview.platform.totalKPIs, sub: 'Across departments' }
+            ];
+
+        document.getElementById('statsGrid').innerHTML = cards.map(c => `
+          <div class="card">
+            <div class="stat-label">${esc(c.label)}</div>
+            <div class="stat-value">${esc(c.val)}</div>
+            <div class="stat-sub">${esc(c.sub)}</div>
+          </div>
+        `).join('');
+
+        renderCharts(overview);
+
+        document.getElementById('topPerformers').innerHTML = board.slice(0, 4).map((e, idx) => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <strong>#${idx + 1} ${esc(e.name)}</strong>
+              <div class="stat-sub">${esc(e.department_name || '')} • Grade ${esc(e.grade)}</div>
+            </div>
+            <div class="flex-row">
+              <span class="role-pill">${esc(e.total_score)} pts</span>
+              <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${e.id})">Scorecard</button>
+            </div>
+          </div>
+        `).join('') || '<p class="stat-sub">No employee records yet. Onboard officers in Admin Governance or submit work logs.</p>';
+
+        document.getElementById('recentLogs').innerHTML = logs.slice(0, 6).map(l => `
+          <tr>
+            <td>${esc(l.kpi_title)}${l.employee_name ? `<div class="stat-sub">${esc(l.employee_name)}</div>` : ''}</td>
+            <td>${esc(l.achieved_value)} / ${esc(l.target_value)}</td>
+            <td><strong>${esc(l.final_score)}</strong></td>
+            <td><span class="badge ${badgeClass(l.status)}">${esc(l.status)}</span></td>
+          </tr>
+        `).join('') || '<tr><td colspan="4" class="stat-sub">No submissions yet.</td></tr>';
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    if (user) loadDashboard();
+  </script>
+</body>
+</html>

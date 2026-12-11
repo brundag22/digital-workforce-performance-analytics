@@ -23,10 +23,10 @@
             Objective, Data-Driven Public Sector Performance
           </h2>
           <p class="stat-sub" style="font-size:0.9rem;margin-bottom:20px;">
-            Centralize departmental KPIs, verify field submissions with documentary proof, automate weighted appraisal scoring, and export audit-ready compliance reports.
+            Standardize departmental KPIs, verify employee task logs with documentary proof, automate weighted appraisal grading, and generate audit-ready Excel & PDF reports.
           </p>
 
-          <div class="grid grid-2" style="gap:10px;margin-bottom:18px;">
+          <div class="grid grid-2" style="gap:10px;">
             <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
               <strong style="color:var(--accent);font-size:0.88rem;">Weighted KPI Engine</strong>
               <div class="stat-sub">Automated target-to-weightage scoring & A+ to D grading.</div>
@@ -36,42 +36,40 @@
               <div class="stat-sub">Document upload & inline supervisor preview queue.</div>
             </div>
             <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
-              <strong style="color:var(--success);font-size:0.88rem;">Live Executive Charts</strong>
-              <div class="stat-sub">Department benchmarks, trend lines & official scorecards.</div>
+              <strong style="color:var(--success);font-size:0.88rem;">Cycle & Team Analytics</strong>
+              <div class="stat-sub">Reporting manager hierarchy, trend charts & scorecards.</div>
             </div>
             <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
-              <strong style="color:var(--warning);font-size:0.88rem;">Full Audit Trail</strong>
-              <div class="stat-sub">Immutable activity logging & role-based access control.</div>
+              <strong style="color:var(--warning);font-size:0.88rem;">Compliance & Audit Trail</strong>
+              <div class="stat-sub">Attendance, leave tracking & immutable system logs.</div>
             </div>
           </div>
         </div>
 
-        <div class="demo-box" style="margin-top:0;">
-          <strong>1-Click Instant Demo Access</strong> (Auto-signs into live role workspace)
-          <div class="demo-btns">
-            <button type="button" class="btn btn-primary btn-sm" onclick="switchDemoAccount('employee@gov.in')">Enter as Employee</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="switchDemoAccount('supervisor@gov.in')">Enter as Supervisor</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="switchDemoAccount('admin@gov.in')">Enter as Admin</button>
-          </div>
+        <div id="setupNotice" class="sim-box hidden" style="margin-top:18px;margin-bottom:0;">
+          <strong style="color:var(--accent);">First-Time System Initialization</strong>
+          <div class="stat-sub">No accounts exist yet. Create your primary <strong>Admin</strong> account on the right to configure departments, onboard officers, and manage cycles.</div>
         </div>
       </div>
 
       <div class="card" style="padding:28px;">
         <div class="tabs">
-          <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
-          <button class="tab-btn" id="tabReg" onclick="switchTab('register')">Create Account</button>
+          <button type="button" class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+          <button type="button" class="tab-btn" id="tabReg" onclick="switchTab('register')">Create Account</button>
         </div>
+
+        <div id="authError" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(248,113,113,0.16);border:1px solid var(--danger);color:var(--danger);font-size:0.84rem;font-weight:600;"></div>
 
         <form id="loginForm">
           <div class="form-group">
             <label>Government Email</label>
-            <input type="email" id="loginEmail" placeholder="employee@gov.in" required />
+            <input type="email" id="loginEmail" placeholder="name@gov.in" autocapitalize="none" autocorrect="off" required />
           </div>
           <div class="form-group">
             <label>Password</label>
-            <input type="password" id="loginPassword" placeholder="Enter password" required />
+            <input type="password" id="loginPassword" placeholder="Enter your password" required />
           </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In to Workspace</button>
+          <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In to Workspace</button>
         </form>
 
         <form id="regForm" class="hidden">
@@ -81,7 +79,7 @@
           </div>
           <div class="form-group">
             <label>Government Email</label>
-            <input type="email" id="regEmail" placeholder="brunda@gov.in" required />
+            <input type="email" id="regEmail" placeholder="brunda@gov.in" autocapitalize="none" autocorrect="off" required />
           </div>
           <div class="form-group">
             <label>Password</label>
@@ -100,16 +98,14 @@
               <label>Department</label>
               <select id="regDept">
                 <option value="1">Revenue & Citizen Services</option>
-                <option value="2">Public Works & Infrastructure</option>
-                <option value="3">Digital Governance & IT</option>
               </select>
             </div>
           </div>
           <div class="form-group">
             <label>Designation</label>
-            <input type="text" id="regDesignation" placeholder="e.g. Field Officer" required />
+            <input type="text" id="regDesignation" placeholder="e.g. Director of Analytics / Field Officer" required />
           </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">Create Account & Launch</button>
+          <button type="submit" id="regBtn" class="btn btn-primary" style="width:100%;">Create Account & Launch</button>
         </form>
 
         <div style="margin-top:16px;text-align:center;">
@@ -121,8 +117,43 @@
 
   <script src="/js/app.js"></script>
   <script>
-    // Verify any existing token against the live database before redirecting
+    function showAuthError(msg) {
+      const box = document.getElementById('authError');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      showToast(msg, true);
+    }
+
+    function switchTab(tab) {
+      showAuthError('');
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('regForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabReg').classList.toggle('active', !isLogin);
+    }
+
     (async () => {
+      try {
+        const status = await API.request('/api/auth/setup-status');
+        if (status.departments?.length) {
+          document.getElementById('regDept').innerHTML = status.departments
+            .map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+        }
+        if (status.needsSetup) {
+          API.clearSession();
+          document.getElementById('setupNotice').classList.remove('hidden');
+          switchTab('register');
+          document.getElementById('regRole').value = 'Admin';
+          return;
+        }
+      } catch {}
+
       if (API.getToken() && API.getUser()) {
         try {
           const fresh = await API.request('/api/auth/me');
@@ -134,39 +165,42 @@
       }
     })();
 
-    function switchTab(tab) {
-      const isLogin = tab === 'login';
-      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
-      document.getElementById('regForm').classList.toggle('hidden', isLogin);
-      document.getElementById('tabLogin').classList.toggle('active', isLogin);
-      document.getElementById('tabReg').classList.toggle('active', !isLogin);
-    }
-
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      showAuthError('');
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
       try {
         const data = await API.request('/api/auth/login', {
           method: 'POST',
           body: JSON.stringify({
-            email: document.getElementById('loginEmail').value.trim(),
+            email: document.getElementById('loginEmail').value.trim().toLowerCase(),
             password: document.getElementById('loginPassword').value
           })
         });
         API.setSession(data.token, data.user);
         window.location.href = '/dashboard.html';
       } catch (err) {
-        showToast(err.message, true);
+        showAuthError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Portal';
       }
     });
 
     document.getElementById('regForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      showAuthError('');
+      const btn = document.getElementById('regBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
       try {
         const data = await API.request('/api/auth/register', {
           method: 'POST',
           body: JSON.stringify({
             name: document.getElementById('regName').value.trim(),
-            email: document.getElementById('regEmail').value.trim(),
+            email: document.getElementById('regEmail').value.trim().toLowerCase(),
             password: document.getElementById('regPassword').value,
             role: document.getElementById('regRole').value,
             department_id: Number(document.getElementById('regDept').value),
@@ -176,7 +210,10 @@
         API.setSession(data.token, data.user);
         window.location.href = '/dashboard.html';
       } catch (err) {
-        showToast(err.message, true);
+        showAuthError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account & Launch';
       }
     });
   </script>

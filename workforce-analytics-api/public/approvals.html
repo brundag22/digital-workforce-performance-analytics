@@ -17,9 +17,13 @@
         <div class="card-title">
           <span>Work Log Verification Queue</span>
           <div class="flex-row">
-            <input type="text" id="searchBox" placeholder="Search employee or KPI..." oninput="renderLogs()" style="width:200px;padding:7px 10px;font-size:0.84rem;" />
+            <input type="text" id="searchBox" placeholder="Search officer or KPI..." oninput="renderLogs()" style="width:180px;padding:7px 10px;font-size:0.84rem;" />
+            <select id="scopeFilter" style="width:auto;padding:7px 10px;font-size:0.84rem;" onchange="loadLogs()">
+              <option value="">All Department Logs</option>
+              <option value="team">My Assigned Team</option>
+            </select>
             <select id="statusFilter" style="width:auto;padding:7px 10px;font-size:0.84rem;" onchange="loadLogs()">
-              <option value="">All Submissions</option>
+              <option value="">All Statuses</option>
               <option value="Pending Approval" selected>Pending Approval</option>
               <option value="Approved">Approved</option>
               <option value="Rejected">Rejected</option>
@@ -31,7 +35,7 @@
           <table>
             <thead>
               <tr>
-                <th>Employee</th><th>KPI & Task</th><th>Progress</th>
+                <th>Officer</th><th>KPI & Task</th><th>Progress</th>
                 <th>Evidence</th><th>Status / Score</th><th>Supervisor Action</th>
               </tr>
             </thead>
@@ -82,7 +86,11 @@
 
     async function loadLogs() {
       const status = document.getElementById('statusFilter').value;
-      allLogs = await API.request('/api/worklogs' + (status ? `?status=${encodeURIComponent(status)}` : ''));
+      const scope = document.getElementById('scopeFilter').value;
+      const params = new URLSearchParams();
+      if (status) params.set('status', status);
+      if (scope) params.set('scope', scope);
+      allLogs = await API.request('/api/worklogs' + (params.toString() ? `?${params}` : ''));
       renderLogs();
     }
 
@@ -93,7 +101,7 @@
           method: 'PATCH',
           body: JSON.stringify({ status, supervisor_remarks })
         });
-        showToast(`Submission marked as ${status} & employee notified`);
+        showToast(`Submission marked as ${status} & officer notified`);
         loadLogs();
         loadNotifications();
       } catch (err) {

@@ -224,15 +224,10 @@ th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-
 }
 
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-.auth-card { width: 100%; max-width: 440px; }
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tab-btn { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
 .tab-btn.active { background: rgba(56, 189, 248, 0.15); color: var(--accent); border-color: var(--accent); }
 
-.demo-box { margin-top: 16px; padding: 12px; border-radius: 12px; border: 1px dashed var(--border); font-size: 0.78rem; color: var(--muted); }
-.demo-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-
-/* Notification Drawer & Modals */
 .drawer {
   position: fixed; top: 0; right: -360px; width: 340px; max-width: 92vw; height: 100vh;
   background: var(--surface-strong); border-left: 1px solid var(--border);

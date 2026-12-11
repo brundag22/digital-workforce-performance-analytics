@@ -94,19 +94,6 @@ const ICONS = {
   bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
 };
 
-async function switchDemoAccount(email) {
-  try {
-    const data = await API.request('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password: 'Password@123' })
-    });
-    API.setSession(data.token, data.user);
-    window.location.href = '/dashboard.html';
-  } catch (err) {
-    showToast(err.message, true);
-  }
-}
-
 function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supervisor', 'Admin']) {
   applyTheme();
   const user = API.getUser();
@@ -141,11 +128,8 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
       </div>
       ${navItems.map(i => `<a class="nav-link ${i.key === pageKey ? 'active' : ''}" href="${i.href}">${ICONS[i.key]}<span>${i.label}</span></a>`).join('')}
       <div class="sidebar-footer">
-        <div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Quick Role Switch</div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
-          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('employee@gov.in')">Emp</button>
-          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('supervisor@gov.in')">Sup</button>
-          <button class="btn btn-ghost btn-sm" style="padding:5px 4px;font-size:0.72rem;" onclick="switchDemoAccount('admin@gov.in')">Adm</button>
+        <div style="font-size:0.74rem;color:var(--muted);padding:0 4px;">
+          ID: <strong>${esc(user.employee_code || 'GOV-USR')}</strong>
         </div>
         <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${user.id})">My Appraisal Scorecard</button>
         <button class="btn btn-ghost btn-sm" onclick="toggleTheme()">Switch Theme</button>
@@ -174,7 +158,6 @@ function initProtectedPage(pageKey, pageTitle, allowedRoles = ['Employee', 'Supe
     `;
   }
 
-  // Sync live user identity from backend so cached name/role never goes stale
   API.request('/api/auth/me').then(fresh => {
     API.setSession(API.getToken(), { ...user, ...fresh });
     const nameEl = document.getElementById('topbarUserName');
@@ -297,7 +280,7 @@ async function openScorecardModal(userId) {
         </div>
         <div class="stat-sub" style="margin-bottom:12px;">
           <strong>Cycle:</strong> ${esc(data.activeCycle?.name || 'Current Cycle')} &nbsp;|&nbsp;
-          <strong>Supervisor:</strong> ${esc(data.employee.supervisor_name || 'Department Head')} &nbsp;|&nbsp;
+          <strong>Reporting Manager:</strong> ${esc(data.employee.supervisor_name || 'Department Head')} &nbsp;|&nbsp;
           <strong>Verified Attendance:</strong> ${esc(data.attendanceDays)} day(s)
         </div>
         <div class="table-wrap">

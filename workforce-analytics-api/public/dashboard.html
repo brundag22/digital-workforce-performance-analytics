@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Executive Dashboard — Digital Workforce Analytics</title>
   <link rel="stylesheet" href="/css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
@@ -93,10 +93,10 @@
       new Chart(document.getElementById('trendChart'), {
         type: 'line',
         data: {
-          labels: overview.trends.map(t => t.day.slice(5)),
+          labels: overview.trends.length ? overview.trends.map(t => t.day.slice(5)) : ['Today'],
           datasets: [{
             label: 'Weighted Score Earned',
-            data: overview.trends.map(t => t.daily_score),
+            data: overview.trends.length ? overview.trends.map(t => t.daily_score) : [0],
             borderColor: '#38bdf8',
             backgroundColor: 'rgba(56, 189, 248, 0.18)',
             fill: true,
@@ -116,13 +116,14 @@
       });
 
       const sb = overview.statusBreakdown;
+      const hasData = sb.approved + sb.pending + sb.rejected > 0;
       new Chart(document.getElementById('statusChart'), {
         type: 'doughnut',
         data: {
-          labels: ['Approved', 'Pending Approval', 'Rejected'],
+          labels: hasData ? ['Approved', 'Pending Approval', 'Rejected'] : ['No Submissions Yet'],
           datasets: [{
-            data: [sb.approved, sb.pending, sb.rejected],
-            backgroundColor: ['#34d399', '#fbbf24', '#f87171'],
+            data: hasData ? [sb.approved, sb.pending, sb.rejected] : [1],
+            backgroundColor: hasData ? ['#34d399', '#fbbf24', '#f87171'] : ['rgba(148,163,184,0.25)'],
             borderWidth: 0
           }]
         },
@@ -182,7 +183,7 @@
               <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(${e.id})">Scorecard</button>
             </div>
           </div>
-        `).join('') || '<p class="stat-sub">No employee records yet.</p>';
+        `).join('') || '<p class="stat-sub">No employee records yet. Onboard officers in Admin Governance or submit work logs.</p>';
 
         document.getElementById('recentLogs').innerHTML = logs.slice(0, 6).map(l => `
           <tr>

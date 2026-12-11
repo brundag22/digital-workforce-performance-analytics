@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Workforce Performance Analytics Portal</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="grid grid-2" style="width:100%;max-width:960px;align-items:stretch;">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;padding:28px;">
+        <div>
+          <div class="brand" style="border:none;padding:0 0 16px;">
+            <div class="brand-mark">DW</div>
+            <div>
+              <h1>Digital Workforce Platform</h1>
+              <span>e-Governance KPI & Appraisal Intelligence</span>
+            </div>
+          </div>
+
+          <h2 style="font-size:1.55rem;line-height:1.25;margin-bottom:12px;">
+            Objective, Data-Driven Public Sector Performance
+          </h2>
+          <p class="stat-sub" style="font-size:0.9rem;margin-bottom:20px;">
+            Standardize departmental KPIs, verify employee task logs with documentary proof, automate weighted appraisal grading, and generate audit-ready Excel & PDF reports.
+          </p>
+
+          <div class="grid grid-2" style="gap:10px;">
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--accent);font-size:0.88rem;">Weighted KPI Engine</strong>
+              <div class="stat-sub">Automated target-to-weightage scoring & A+ to D grading.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--accent-2);font-size:0.88rem;">Evidence Verification</strong>
+              <div class="stat-sub">Document upload & inline supervisor preview queue.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--success);font-size:0.88rem;">Cycle & Team Analytics</strong>
+              <div class="stat-sub">Reporting manager hierarchy, trend charts & scorecards.</div>
+            </div>
+            <div style="padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <strong style="color:var(--warning);font-size:0.88rem;">Compliance & Audit Trail</strong>
+              <div class="stat-sub">Attendance, leave tracking & immutable system logs.</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="setupNotice" class="sim-box hidden" style="margin-top:18px;margin-bottom:0;">
+          <strong style="color:var(--accent);">First-Time System Initialization</strong>
+          <div class="stat-sub">No accounts exist yet. Create your primary <strong>Admin</strong> account on the right to configure departments, onboard officers, and manage cycles.</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:28px;">
+        <div class="tabs">
+          <button type="button" class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+          <button type="button" class="tab-btn" id="tabReg" onclick="switchTab('register')">Create Account</button>
+        </div>
+
+        <div id="authError" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(248,113,113,0.16);border:1px solid var(--danger);color:var(--danger);font-size:0.84rem;font-weight:600;"></div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label>Government Email</label>
+            <input type="email" id="loginEmail" placeholder="name@gov.in" autocapitalize="none" autocorrect="off" required />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="loginPassword" placeholder="Enter your password" required />
+          </div>
+          <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%;margin-top:6px;">Sign In to Workspace</button>
+        </form>
+
+        <form id="regForm" class="hidden">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="regName" placeholder="e.g. Brunda G" required />
+          </div>
+          <div class="form-group">
+            <label>Government Email</label>
+            <input type="email" id="regEmail" placeholder="brunda@gov.in" autocapitalize="none" autocorrect="off" required />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="regPassword" minlength="6" placeholder="Minimum 6 characters" required />
+          </div>
+          <div class="grid grid-2">
+            <div class="form-group">
+              <label>Role</label>
+              <select id="regRole">
+                <option value="Employee">Employee</option>
+                <option value="Supervisor">Supervisor</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Department</label>
+              <select id="regDept">
+                <option value="1">Revenue & Citizen Services</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Designation</label>
+            <input type="text" id="regDesignation" placeholder="e.g. Director of Analytics / Field Officer" required />
+          </div>
+          <button type="submit" id="regBtn" class="btn btn-primary" style="width:100%;">Create Account & Launch</button>
+        </form>
+
+        <div style="margin-top:16px;text-align:center;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="toggleTheme()">Toggle Light / Dark Mode</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    function showAuthError(msg) {
+      const box = document.getElementById('authError');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      showToast(msg, true);
+    }
+
+    function switchTab(tab) {
+      showAuthError('');
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('regForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabReg').classList.toggle('active', !isLogin);
+    }
+
+    (async () => {
+      try {
+        const status = await API.request('/api/auth/setup-status');
+        if (status.departments?.length) {
+          document.getElementById('regDept').innerHTML = status.departments
+            .map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+        }
+        if (status.needsSetup) {
+          API.clearSession();
+          document.getElementById('setupNotice').classList.remove('hidden');
+          switchTab('register');
+          document.getElementById('regRole').value = 'Admin';
+          return;
+        }
+      } catch {}
+
+      if (API.getToken() && API.getUser()) {
+        try {
+          const fresh = await API.request('/api/auth/me');
+          API.setSession(API.getToken(), fresh);
+          window.location.href = "dashboard.html";
+        } catch {
+          API.clearSession();
+        }
+      }
+    })();
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showAuthError('');
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const data = await API.request('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value.trim().toLowerCase(),
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        API.setSession(data.token, data.user);
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Portal';
+      }
+    });
+
+    document.getElementById('regForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showAuthError('');
+      const btn = document.getElementById('regBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+      try {
+        const data = await API.request('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('regName').value.trim(),
+            email: document.getElementById('regEmail').value.trim().toLowerCase(),
+            password: document.getElementById('regPassword').value,
+            role: document.getElementById('regRole').value,
+            department_id: Number(document.getElementById('regDept').value),
+            designation: document.getElementById('regDesignation').value.trim()
+          })
+        });
+        API.setSession(data.token, data.user);
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account & Launch';
+      }
+    });
+  </script>
+</body>
+</html>

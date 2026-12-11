@@ -25,6 +25,7 @@ router.post('/', protect, authorize('Employee', 'Supervisor', 'Admin'), upload.s
     const kpi = db.prepare('SELECT title, kpi_code FROM kpis WHERE id = ?').get(Number(kpi_id));
     if (!kpi) return res.status(404).json({ message: 'Selected KPI not found' });
 
+    const submitter = db.prepare('SELECT id, name, role, supervisor_id FROM users WHERE id = ?').get(req.user.id);
     const activeCycle = db.prepare('SELECT id FROM appraisal_cycles WHERE is_active = 1 ORDER BY id DESC LIMIT 1').get();
     const finalEvidence = req.file ? `/uploads/${req.file.filename}` : evidence_url;
 
@@ -34,14 +35,14 @@ router.post('/', protect, authorize('Employee', 'Supervisor', 'Admin'), upload.s
     ).run(req.user.id, Number(kpi_id), activeCycle?.id || null, task_description, Number(achieved_value), finalEvidence);
 
     const log = db.prepare('SELECT * FROM work_logs WHERE id = ?').get(Number(result.lastInsertRowid));
-    logAudit(req.user, 'WORKLOG_SUBMITTED', `Submitted log #${log.id} for ${kpi.kpi_code}`);
-    notifyRoles(
-      ['Supervisor', 'Admin'],
-      'New Work Log Submitted',
-      `${req.user.name} submitted evidence for ${kpi.kpi_code} (${kpi.title}).`,
-      'warning',
-      '/approvals.html'
-    );
+    logAudit(submitter, 'WORKLOG_SUBMITTED', `Submitted log #${log.id} for ${kpi.kpi_code}`);
+
+    if (submitter?.supervisor_id) {
+      notifyUser(submitter.supervisor_id, 'Team Work Log Submitted', `${submitter.name} submitted evidence for ${kpi.kpi_code}.`, 'warning', '/approvals.html');
+    } else {
+      notifyRoles(['Supervisor', 'Admin'], 'New Work Log Submitted', `${submitter.name} submitted evidence for ${kpi.kpi_code}.`, 'warning', '/approvals.html');
+    }
+
     res.status(201).json(log);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -52,9 +53,10 @@ router.get('/my', protect, (req, res) => {
   try {
     const logs = db.prepare(
       `SELECT wl.*, k.kpi_code, k.title AS kpi_title, k.category, k.target_value, k.weightage, k.evaluation_cycle,
-              r.name AS reviewer_name
+              c.name AS cycle_name, r.name AS reviewer_name
        FROM work_logs wl
        JOIN kpis k ON wl.kpi_id = k.id
+       LEFT JOIN appraisal_cycles c ON wl.cycle_id = c.id
        LEFT JOIN users r ON wl.reviewed_by = r.id
        WHERE wl.employee_id = ?
        ORDER BY wl.created_at DESC`
@@ -67,19 +69,31 @@ router.get('/my', protect, (req, res) => {
 
 router.get('/', protect, authorize('Supervisor', 'Admin'), (req, res) => {
   try {
-    const { status } = req.query;
+    const { status, scope } = req.query;
+    const conditions = [];
+    const params = [];
+
+    if (status) {
+      conditions.push('wl.status = ?');
+      params.push(status);
+    }
+    if (scope === 'team') {
+      conditions.push('u.supervisor_id = ?');
+      params.push(req.user.id);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const sql = `
-      SELECT wl.*, u.name AS employee_name, u.employee_code, u.designation,
+      SELECT wl.*, u.name AS employee_name, u.employee_code, u.designation, u.supervisor_id,
              d.name AS department_name, k.kpi_code, k.title AS kpi_title, k.target_value, k.weightage
       FROM work_logs wl
       JOIN users u ON wl.employee_id = u.id
       LEFT JOIN departments d ON u.department_id = d.id
       JOIN kpis k ON wl.kpi_id = k.id
-      ${status ? 'WHERE wl.status = ?' : ''}
+      ${whereClause}
       ORDER BY CASE WHEN wl.status = 'Pending Approval' THEN 0 ELSE 1 END, wl.created_at DESC
     `;
-    const logs = status ? db.prepare(sql).all(status) : db.prepare(sql).all();
-    res.json(logs);
+    res.json(db.prepare(sql).all(...params));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -92,6 +106,7 @@ router.patch('/:id/review', protect, authorize('Supervisor', 'Admin'), (req, res
       return res.status(400).json({ message: 'Status must be Approved or Rejected' });
     }
 
+    const reviewer = db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(req.user.id);
     const log = db.prepare(
       `SELECT wl.*, k.target_value, k.weightage, k.title AS kpi_title, k.kpi_code
        FROM work_logs wl
@@ -116,17 +131,16 @@ router.patch('/:id/review', protect, authorize('Supervisor', 'Admin'), (req, res
        WHERE id = ?`
     ).run(status, supervisor_remarks, approvedScore, finalScore, req.user.id, req.params.id);
 
-    logAudit(req.user, `WORKLOG_${status.toUpperCase()}`, `${status} log #${req.params.id} (Weighted score: ${finalScore})`);
+    logAudit(reviewer, `WORKLOG_${status.toUpperCase()}`, `${status} log #${req.params.id} (Weighted score: ${finalScore})`);
     notifyUser(
       log.employee_id,
       `Work Log ${status}`,
-      `${log.kpi_code} (${log.kpi_title}) was ${status.toLowerCase()} by ${req.user.name}. Score: ${finalScore} pts.`,
+      `${log.kpi_code} (${log.kpi_title}) was ${status.toLowerCase()} by ${reviewer.name}. Score: ${finalScore} pts.`,
       status === 'Approved' ? 'success' : 'danger',
       '/submit.html'
     );
 
-    const updated = db.prepare('SELECT * FROM work_logs WHERE id = ?').get(req.params.id);
-    res.json(updated);
+    res.json(db.prepare('SELECT * FROM work_logs WHERE id = ?').get(req.params.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

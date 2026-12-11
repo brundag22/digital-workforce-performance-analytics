@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile & Attendance — Digital Workforce Analytics</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main-area">
+      <header class="topbar" id="topbar"></header>
+
+      <section class="grid grid-4" id="attStats" style="margin-bottom:16px;"></section>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-title">
+            <span>Digital Government Officer ID</span>
+            <button class="btn btn-ghost btn-sm" onclick="openScorecardModal(user.id)">View Official Scorecard</button>
+          </div>
+          <div id="idCardBox" style="padding:16px;border-radius:14px;border:1px solid rgba(56,189,248,0.3);background:rgba(56,189,248,0.07);margin-bottom:16px;"></div>
+
+          <form id="profileForm">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="pName" required />
+            </div>
+            <div class="form-group">
+              <label>Designation</label>
+              <input type="text" id="pDesig" required />
+            </div>
+            <div class="form-group">
+              <label>Contact Details</label>
+              <input type="text" id="pContact" placeholder="+91 98XXX XXXXX" />
+            </div>
+            <button type="submit" class="btn btn-primary">Save Profile Details</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Attendance, Leave & Absence Log</span>
+            <div class="flex-row">
+              <button class="btn btn-success btn-sm" onclick="markAtt('checkin')">Check In</button>
+              <button class="btn btn-ghost btn-sm" onclick="markAtt('checkout')">Check Out</button>
+            </div>
+          </div>
+
+          <form id="leaveForm" class="sim-box" style="margin-bottom:14px;">
+            <strong style="font-size:0.84rem;color:var(--accent);">Record Leave / Absence Entry</strong>
+            <div class="grid grid-2" style="margin-top:8px;gap:8px;">
+              <input type="date" id="leaveDate" required style="padding:7px 9px;font-size:0.84rem;" />
+              <select id="leaveType" style="padding:7px 9px;font-size:0.84rem;">
+                <option value="Leave">Approved Leave</option>
+                <option value="Half-Day">Half-Day</option>
+                <option value="Absent">Unplanned Absence</option>
+              </select>
+            </div>
+            <div class="flex-row" style="margin-top:8px;">
+              <input type="text" id="leaveRemarks" placeholder="Reason / Leave reference..." style="flex:1;padding:7px 9px;font-size:0.84rem;" />
+              <button type="submit" class="btn btn-primary btn-sm">Log Entry</button>
+            </div>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>In / Out</th><th>Hours</th><th>Status & Remarks</th></tr>
+              </thead>
+              <tbody id="attBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = initProtectedPage('profile', 'Profile & Attendance');
+
+    async function markAtt(type) {
+      try {
+        const res = await API.request(`/api/admin/attendance/${type}`, { method: 'POST' });
+        showToast(res.message);
+        loadProfile();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('leaveForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await API.request('/api/admin/attendance/leave', {
+          method: 'POST',
+          body: JSON.stringify({
+            work_date: document.getElementById('leaveDate').value,
+            status: document.getElementById('leaveType').value,
+            remarks: document.getElementById('leaveRemarks').value.trim()
+          })
+        });
+        e.target.reset();
+        showToast(res.message);
+        loadProfile();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    async function loadProfile() {
+      const [me, att] = await Promise.all([
+        API.request('/api/auth/me'),
+        API.request('/api/admin/attendance/my')
+      ]);
+
+      const presentDays = att.filter(a => a.status === 'Present' || a.status === 'Half-Day').length;
+      const leaveDays = att.filter(a => a.status === 'Leave' || a.status === 'Absent').length;
+      const totalHours = att.reduce((s, a) => s + Number(a.working_hours || 0), 0).toFixed(1);
+
+      document.getElementById('attStats').innerHTML = [
+        { label: 'Officer ID', val: me.employee_code, sub: `${me.role} • ${me.employment_status}` },
+        { label: 'Days Present', val: presentDays, sub: `${totalHours}h logged working hrs` },
+        { label: 'Leaves / Absences', val: leaveDays, sub: 'Recorded leave/absence days' },
+        { label: 'Reporting Manager', val: me.manager_name || 'Dept Head', sub: me.department_name || 'General' }
+      ].map(c => `
+        <div class="card">
+          <div class="stat-label">${esc(c.label)}</div>
+          <div class="stat-value" style="font-size:1.35rem;">${esc(c.val)}</div>
+          <div class="stat-sub">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('idCardBox').innerHTML = `
+        <div class="flex-row" style="justify-content:space-between;">
+          <div>
+            <div class="stat-label">Verified Personnel Credential</div>
+            <strong style="font-size:1.15rem;">${esc(me.name)}</strong>
+            <div class="stat-sub">${esc(me.designation)} • ${esc(me.department_name || 'Unassigned')}</div>
+          </div>
+          <span class="badge badge-approved">${esc(me.employment_status)}</span>
+        </div>
+        <div class="stat-sub" style="margin-top:8px;">
+          <strong>Email:</strong> ${esc(me.email)} &nbsp;|&nbsp;
+          <strong>Reporting Manager:</strong> ${esc(me.manager_name || 'Department Head')}
+        </div>
+      `;
+
+      document.getElementById('pName').value = me.name || '';
+      document.getElementById('pDesig').value = me.designation || '';
+      document.getElementById('pContact').value = me.contact_details || '';
+
+      document.getElementById('attBody').innerHTML = att.map(a => `
+        <tr>
+          <td>${esc(a.work_date)}</td>
+          <td>${esc(a.check_in || '-')} / ${esc(a.check_out || '-')}</td>
+          <td>${esc(a.working_hours)} hrs</td>
+          <td>
+            <span class="badge ${a.status === 'Present' ? 'badge-approved' : a.status === 'Absent' ? 'badge-rejected' : 'badge-pending'}">${esc(a.status)}</span>
+            ${a.remarks ? `<div class="stat-sub">${esc(a.remarks)}</div>` : ''}
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" class="stat-sub">No attendance or leave records yet.</td></tr>';
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const name = document.getElementById('pName').value.trim();
+        await API.request('/api/auth/me', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name,
+            designation: document.getElementById('pDesig').value.trim(),
+            contact_details: document.getElementById('pContact').value.trim()
+          })
+        });
+        const cached = API.getUser();
+        API.setSession(API.getToken(), { ...cached, name });
+        document.getElementById('topbarUserName').textContent = name;
+        showToast('Profile updated');
+        loadProfile();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    if (user) loadProfile();
+  </script>
+</body>
+</html>

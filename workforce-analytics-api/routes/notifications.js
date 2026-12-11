@@ -6,12 +6,8 @@ const router = express.Router();
 
 router.get('/', protect, (req, res) => {
   try {
-    const items = db.prepare(
-      'SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 25'
-    ).all(req.user.id);
-    const unreadCount = db.prepare(
-      'SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND is_read = 0'
-    ).get(req.user.id).c;
+    const items = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 25').all(req.user.id);
+    const unreadCount = db.prepare('SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND is_read = 0').get(req.user.id).c;
     res.json({ items, unreadCount });
   } catch (err) {
     res.status(500).json({ message: err.message });

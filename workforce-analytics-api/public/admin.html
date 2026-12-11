@@ -15,6 +15,51 @@
 
       <section class="grid grid-4" id="adminStats" style="margin-bottom:16px;"></section>
 
+      <section class="card" style="margin-bottom:16px;">
+        <div class="card-title">Onboard Government Officer / Supervisor</div>
+        <form id="onboardForm" class="grid grid-2">
+          <div class="form-group">
+            <label>Officer Full Name</label>
+            <input type="text" id="obName" placeholder="e.g. Ananya Kulkarni" required />
+          </div>
+          <div class="form-group">
+            <label>Official Email</label>
+            <input type="email" id="obEmail" placeholder="ananya@gov.in" autocapitalize="none" autocorrect="off" required />
+          </div>
+          <div class="form-group">
+            <label>Temporary Password</label>
+            <input type="password" id="obPass" minlength="6" placeholder="Minimum 6 characters" required />
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select id="obRole">
+              <option value="Employee">Employee</option>
+              <option value="Supervisor">Supervisor</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Department</label>
+            <select id="obDept"></select>
+          </div>
+          <div class="form-group">
+            <label>Reporting Manager</label>
+            <select id="obManager"><option value="">None / Department Head</option></select>
+          </div>
+          <div class="form-group">
+            <label>Designation</label>
+            <input type="text" id="obDesig" placeholder="e.g. Revenue Inspector" required />
+          </div>
+          <div class="form-group">
+            <label>Contact Number</label>
+            <input type="text" id="obContact" placeholder="+91 98XXX XXXXX" />
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Provision Officer Account</button>
+          </div>
+        </form>
+      </section>
+
       <div class="grid grid-2">
         <section class="card">
           <div class="card-title">Configure Department Unit</div>
@@ -46,13 +91,21 @@
             </div>
             <div class="grid grid-2">
               <div class="form-group">
+                <label>Cycle Type</label>
+                <select id="cycleType">
+                  <option value="Monthly">Monthly</option>
+                  <option value="Quarterly" selected>Quarterly</option>
+                  <option value="Annual">Annual</option>
+                </select>
+              </div>
+              <div class="form-group">
                 <label>Start Date</label>
                 <input type="date" id="cycleStart" required />
               </div>
-              <div class="form-group">
-                <label>End Date</label>
-                <input type="date" id="cycleEnd" required />
-              </div>
+            </div>
+            <div class="form-group">
+              <label>End Date</label>
+              <input type="date" id="cycleEnd" required />
             </div>
             <button type="submit" class="btn btn-primary btn-sm">Activate New Cycle</button>
           </form>
@@ -60,11 +113,11 @@
       </div>
 
       <section class="card mt-16">
-        <div class="card-title">Workforce Directory & Role Governance</div>
+        <div class="card-title">Workforce Directory, Reporting Managers & Role Governance</div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Code</th><th>Officer</th><th>Department</th><th>Role</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Code</th><th>Officer</th><th>Department</th><th>Reporting Manager</th><th>Role</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody id="usersBody"></tbody>
           </table>
@@ -97,10 +150,16 @@
         API.request('/api/admin/audit-logs')
       ]);
 
+      document.getElementById('obDept').innerHTML = depts.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+      const supervisors = users.filter(u => ['Supervisor', 'Admin'].includes(u.role));
+      document.getElementById('obManager').innerHTML =
+        '<option value="">None / Department Head</option>' +
+        supervisors.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.role)})</option>`).join('');
+
       const activeCycle = cycles.find(c => c.is_active) || cycles[0];
       document.getElementById('adminStats').innerHTML = [
         { label: 'Departments', val: depts.length, sub: 'Configured units' },
-        { label: 'Registered Staff', val: users.length, sub: 'Across all roles' },
+        { label: 'Registered Staff', val: users.length, sub: 'Active workforce' },
         { label: 'Active Cycle', val: activeCycle?.cycle_type || 'Quarterly', sub: activeCycle?.name || 'Default' },
         { label: 'Audit Events', val: audits.length, sub: 'Logged system actions' }
       ].map(c => `
@@ -116,6 +175,12 @@
           <td><strong>${esc(u.employee_code)}</strong></td>
           <td><strong>${esc(u.name)}</strong><div class="stat-sub">${esc(u.email)}</div></td>
           <td>${esc(u.department_name || '-')}</td>
+          <td>
+            <select id="mgr-${u.id}" style="padding:6px;font-size:0.8rem;">
+              <option value="">None</option>
+              ${supervisors.filter(s => s.id !== u.id).map(s => `<option value="${s.id}" ${u.supervisor_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+            </select>
+          </td>
           <td>
             <select id="role-${u.id}" style="padding:6px;font-size:0.8rem;">
               <option ${u.role === 'Employee' ? 'selected' : ''}>Employee</option>
@@ -148,16 +213,41 @@
       `).join('');
     }
 
+    document.getElementById('onboardForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await API.request('/api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('obName').value.trim(),
+            email: document.getElementById('obEmail').value.trim().toLowerCase(),
+            password: document.getElementById('obPass').value,
+            role: document.getElementById('obRole').value,
+            department_id: Number(document.getElementById('obDept').value),
+            supervisor_id: document.getElementById('obManager').value || null,
+            designation: document.getElementById('obDesig').value.trim(),
+            contact_details: document.getElementById('obContact').value.trim()
+          })
+        });
+        e.target.reset();
+        showToast('Officer account provisioned');
+        loadAdmin();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
     async function updateUser(id) {
       try {
         await API.request(`/api/admin/users/${id}`, {
           method: 'PATCH',
           body: JSON.stringify({
+            supervisor_id: document.getElementById(`mgr-${id}`).value,
             role: document.getElementById(`role-${id}`).value,
             employment_status: document.getElementById(`stat-${id}`).value
           })
         });
-        showToast('User role & status updated');
+        showToast('Officer governance updated');
         loadAdmin();
       } catch (err) {
         showToast(err.message, true);
@@ -190,6 +280,7 @@
           method: 'POST',
           body: JSON.stringify({
             name: document.getElementById('cycleTitle').value.trim(),
+            cycle_type: document.getElementById('cycleType').value,
             start_date: document.getElementById('cycleStart').value,
             end_date: document.getElementById('cycleEnd').value
           })
