@@ -1,34 +1,47 @@
 // Self-Contained Static Storage Engine for GitHub Pages Deployment
-const GH_DB_KEY = 'wf_gh_pages_db_v1';
+const GH_DB_KEY = 'wf_gh_pages_db_v2';
+
+const DEFAULT_DEPARTMENTS = [
+  { id: 1, name: 'Revenue & Citizen Services', code: 'REV', head_name: 'Department Head' },
+  { id: 2, name: 'Public Works & Infrastructure', code: 'PWD', head_name: 'Department Head' },
+  { id: 3, name: 'Digital Governance & IT', code: 'DIT', head_name: 'Department Head' }
+];
+
+const DEFAULT_CYCLES = [
+  { id: 1, name: 'Q4 2026 Performance Cycle', cycle_type: 'Quarterly', start_date: '2026-10-01', end_date: '2026-12-31', is_active: 1 }
+];
+
+const DEFAULT_KPIS = [
+  { id: 1, kpi_code: 'KPI-001', category: 'Service Delivery', title: 'Timely Certificate Processing', description: 'Process citizen income and caste applications within 48-hour SLA', department_id: 1, target_value: 50, weightage: 40, evaluation_cycle: 'Quarterly' },
+  { id: 2, kpi_code: 'KPI-002', category: 'Citizen Satisfaction', title: 'Grievance Resolution Rate', description: 'Resolve public portal complaints with verified closure', department_id: 1, target_value: 30, weightage: 35, evaluation_cycle: 'Quarterly' },
+  { id: 3, kpi_code: 'KPI-003', category: 'Compliance', title: 'Field Inspection Audits', description: 'Complete ward infrastructure verification reports accurately', department_id: 2, target_value: 20, weightage: 50, evaluation_cycle: 'Monthly' },
+  { id: 4, kpi_code: 'KPI-004', category: 'Digital Operations', title: 'Portal Uptime & Ticket SLA', description: 'Resolve district portal support tickets under 4 hours', department_id: 3, target_value: 40, weightage: 50, evaluation_cycle: 'Quarterly' }
+];
+
+function nextId(list) {
+  if (!Array.isArray(list) || list.length === 0) return 1;
+  return Math.max(0, ...list.map(item => Number(item.id) || 0)) + 1;
+}
 
 function getStore() {
-  const raw = localStorage.getItem(GH_DB_KEY);
-  if (raw) {
-    try { return JSON.parse(raw); } catch {}
-  }
-  const initial = {
-    departments: [
-      { id: 1, name: 'Revenue & Citizen Services', code: 'REV', head_name: 'Department Head' },
-      { id: 2, name: 'Public Works & Infrastructure', code: 'PWD', head_name: 'Department Head' },
-      { id: 3, name: 'Digital Governance & IT', code: 'DIT', head_name: 'Department Head' }
-    ],
-    cycles: [
-      { id: 1, name: 'Q4 2026 Performance Cycle', cycle_type: 'Quarterly', start_date: '2026-10-01', end_date: '2026-12-31', is_active: 1 }
-    ],
-    kpis: [
-      { id: 1, kpi_code: 'KPI-001', category: 'Service Delivery', title: 'Timely Certificate Processing', description: 'Process citizen income and caste applications within 48-hour SLA', department_id: 1, target_value: 50, weightage: 40, evaluation_cycle: 'Quarterly' },
-      { id: 2, kpi_code: 'KPI-002', category: 'Citizen Satisfaction', title: 'Grievance Resolution Rate', description: 'Resolve public portal complaints with verified closure', department_id: 1, target_value: 30, weightage: 35, evaluation_cycle: 'Quarterly' },
-      { id: 3, kpi_code: 'KPI-003', category: 'Compliance', title: 'Field Inspection Audits', description: 'Complete ward infrastructure verification reports accurately', department_id: 2, target_value: 20, weightage: 50, evaluation_cycle: 'Monthly' },
-      { id: 4, kpi_code: 'KPI-004', category: 'Digital Operations', title: 'Portal Uptime & Ticket SLA', description: 'Resolve district portal support tickets under 4 hours', department_id: 3, target_value: 40, weightage: 50, evaluation_cycle: 'Quarterly' }
-    ],
-    users: [],
-    work_logs: [],
-    attendance: [],
-    audit_logs: [],
-    notifications: []
-  };
-  localStorage.setItem(GH_DB_KEY, JSON.stringify(initial));
-  return initial;
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(GH_DB_KEY);
+    if (raw) parsed = JSON.parse(raw);
+  } catch {}
+
+  const db = (parsed && typeof parsed === 'object') ? parsed : {};
+  if (!Array.isArray(db.departments) || db.departments.length === 0) db.departments = [...DEFAULT_DEPARTMENTS];
+  if (!Array.isArray(db.cycles) || db.cycles.length === 0) db.cycles = [...DEFAULT_CYCLES];
+  if (!Array.isArray(db.kpis)) db.kpis = [...DEFAULT_KPIS];
+  if (!Array.isArray(db.users)) db.users = [];
+  if (!Array.isArray(db.work_logs)) db.work_logs = [];
+  if (!Array.isArray(db.attendance)) db.attendance = [];
+  if (!Array.isArray(db.audit_logs)) db.audit_logs = [];
+  if (!Array.isArray(db.notifications)) db.notifications = [];
+
+  localStorage.setItem(GH_DB_KEY, JSON.stringify(db));
+  return db;
 }
 
 function saveStore(db) {
@@ -45,8 +58,9 @@ function calcGrade(score) {
 }
 
 function pushAudit(db, user, action, details) {
+  if (!Array.isArray(db.audit_logs)) db.audit_logs = [];
   db.audit_logs.unshift({
-    id: Date.now() + Math.random(),
+    id: Date.now() + Math.floor(Math.random() * 1000),
     user_id: user?.id || null,
     user_name: user?.name || 'System',
     role: user?.role || 'System',
@@ -58,8 +72,9 @@ function pushAudit(db, user, action, details) {
 
 function pushNotif(db, userId, title, message, link = 'dashboard.html') {
   if (!userId) return;
+  if (!Array.isArray(db.notifications)) db.notifications = [];
   db.notifications.unshift({
-    id: Math.floor(Date.now() + Math.random() * 1000),
+    id: Date.now() + Math.floor(Math.random() * 1000),
     user_id: userId,
     title,
     message,
@@ -125,17 +140,21 @@ const API = {
       const password = String(body.password || '');
       const role = ['Employee', 'Supervisor', 'Admin'].includes(body.role) ? body.role : 'Employee';
       const department_id = Number(body.department_id) || 1;
-      const designation = String(body.designation || 'Officer').trim();
+      const designation = String(body.designation || 'Officer').trim() || 'Officer';
 
-      if (!name || !email || password.length < 6) throw new Error('Valid name, email, and 6+ char password required');
+      if (!name || !email || password.length < 6) throw new Error('Valid name, email, and 6+ character password required');
       if (db.users.some(u => u.email === email)) throw new Error('An account with this email already exists');
 
       const dept = db.departments.find(d => d.id === department_id);
       const empCode = `GOV-${role.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
       const newUser = {
-        id: (db.users.at(-1)?.id || 0) + 1,
+        id: nextId(db.users),
         employee_code: empCode,
-        name, email, password, role, department_id,
+        name,
+        email,
+        password,
+        role,
+        department_id,
         department_name: dept?.name || 'General',
         designation,
         contact_details: '',
@@ -144,7 +163,7 @@ const API = {
         created_at: new Date().toISOString()
       };
       db.users.push(newUser);
-      pushAudit(newUser, 'USER_REGISTER', `Registered ${email} (${empCode}) as ${role}`);
+      pushAudit(db, newUser, 'USER_REGISTER', `Registered ${email} (${empCode}) as ${role}`);
       pushNotif(db, newUser.id, 'Workspace Initialized', `Welcome ${name}. Your ${role} workspace (${empCode}) is ready.`, 'dashboard.html');
       saveStore(db);
       const { password: _, ...safeUser } = newUser;
@@ -160,7 +179,7 @@ const API = {
       const { password: _, ...safeUser } = user;
       safeUser.department_name = dept?.name || 'General';
       safeUser.manager_name = mgr?.name || null;
-      pushAudit(safeUser, 'USER_LOGIN', 'Signed into portal');
+      pushAudit(db, safeUser, 'USER_LOGIN', 'Signed into portal');
       saveStore(db);
       return { token: `gh-jwt-${user.id}`, user: safeUser };
     }
@@ -176,7 +195,7 @@ const API = {
       if (body.name) me.name = body.name;
       if (body.designation) me.designation = body.designation;
       if (body.contact_details !== undefined) me.contact_details = body.contact_details;
-      pushAudit(me, 'PROFILE_UPDATE', 'Updated personal profile details');
+      pushAudit(db, me, 'PROFILE_UPDATE', 'Updated personal profile details');
       saveStore(db);
       return { message: 'Profile updated successfully' };
     }
@@ -191,7 +210,7 @@ const API = {
     if (pathname === '/api/kpis' && method === 'POST') {
       const kpiCode = `KPI-${Math.floor(100 + Math.random() * 900)}`;
       const kpi = {
-        id: (db.kpis.at(-1)?.id || 0) + 1,
+        id: nextId(db.kpis),
         kpi_code: kpiCode,
         category: body.category || 'General',
         title: body.title,
@@ -202,7 +221,7 @@ const API = {
         evaluation_cycle: body.evaluation_cycle || 'Quarterly'
       };
       db.kpis.unshift(kpi);
-      pushAudit(me, 'KPI_CREATED', `Created ${kpiCode}: ${kpi.title} (${kpi.weightage}% weightage)`);
+      pushAudit(db, me, 'KPI_CREATED', `Created ${kpiCode}: ${kpi.title} (${kpi.weightage}% weightage)`);
       db.users.filter(u => u.role === 'Employee').forEach(emp => pushNotif(db, emp.id, 'New KPI Assigned', `${kpiCode}: ${kpi.title} is now active.`, 'kpis.html'));
       saveStore(db);
       return kpi;
@@ -211,7 +230,7 @@ const API = {
       const id = Number(pathname.split('/').pop());
       db.kpis = db.kpis.filter(k => k.id !== id);
       db.work_logs = db.work_logs.filter(w => w.kpi_id !== id);
-      pushAudit(me, 'KPI_DELETED', `Deleted KPI #${id}`);
+      pushAudit(db, me, 'KPI_DELETED', `Deleted KPI #${id}`);
       saveStore(db);
       return { message: 'KPI deleted' };
     }
@@ -224,7 +243,7 @@ const API = {
       const activeCycle = db.cycles.find(c => c.is_active) || db.cycles[0];
       const evidenceUrl = body.evidence instanceof File ? await readFilePreview(body.evidence) : null;
       const log = {
-        id: (db.work_logs.at(-1)?.id || 0) + 1,
+        id: nextId(db.work_logs),
         employee_id: me.id,
         kpi_id: kpiId,
         cycle_id: activeCycle?.id || 1,
@@ -238,7 +257,7 @@ const API = {
         created_at: new Date().toISOString().replace('T', ' ').slice(0, 19)
       };
       db.work_logs.unshift(log);
-      pushAudit(me, 'WORKLOG_SUBMITTED', `Submitted log #${log.id} for ${kpi.kpi_code}`);
+      pushAudit(db, me, 'WORKLOG_SUBMITTED', `Submitted log #${log.id} for ${kpi.kpi_code}`);
       db.users.filter(u => ['Supervisor', 'Admin'].includes(u.role)).forEach(sup =>
         pushNotif(db, sup.id, 'New Work Log Submitted', `${me.name} submitted evidence for ${kpi.kpi_code}.`, 'approvals.html')
       );
@@ -285,7 +304,7 @@ const API = {
       log.supervisor_remarks = body.supervisor_remarks || '';
       log.approved_score = body.status === 'Approved' ? pct : 0;
       log.final_score = body.status === 'Approved' ? Number(((pct / 100) * k.weightage).toFixed(2)) : 0;
-      pushAudit(me, `WORKLOG_${body.status.toUpperCase()}`, `${body.status} log #${id} (Score: ${log.final_score})`);
+      pushAudit(db, me, `WORKLOG_${body.status.toUpperCase()}`, `${body.status} log #${id} (Score: ${log.final_score})`);
       pushNotif(db, log.employee_id, `Work Log ${body.status}`, `${k.kpi_code} was ${body.status.toLowerCase()} by ${me.name}. Score: ${log.final_score} pts.`, 'submit.html');
       saveStore(db);
       return log;
@@ -294,9 +313,9 @@ const API = {
     // ADMIN ROUTES
     if (pathname === '/api/admin/departments' && method === 'GET') return db.departments;
     if (pathname === '/api/admin/departments' && method === 'POST') {
-      const dept = { id: (db.departments.at(-1)?.id || 0) + 1, name: body.name, code: String(body.code).toUpperCase(), head_name: body.head_name || 'Unassigned' };
+      const dept = { id: nextId(db.departments), name: body.name, code: String(body.code).toUpperCase(), head_name: body.head_name || 'Unassigned' };
       db.departments.push(dept);
-      pushAudit(me, 'DEPT_CREATED', `Created department ${dept.name}`);
+      pushAudit(db, me, 'DEPT_CREATED', `Created department ${dept.name}`);
       saveStore(db);
       return dept;
     }
@@ -313,7 +332,7 @@ const API = {
       const role = body.role || 'Employee';
       const empCode = `GOV-${role.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
       const newUser = {
-        id: (db.users.at(-1)?.id || 0) + 1,
+        id: nextId(db.users),
         employee_code: empCode,
         name: body.name,
         email,
@@ -326,7 +345,7 @@ const API = {
         employment_status: 'Active'
       };
       db.users.push(newUser);
-      pushAudit(me, 'STAFF_ONBOARDED', `Onboarded ${newUser.name} (${empCode}) as ${role}`);
+      pushAudit(db, me, 'STAFF_ONBOARDED', `Onboarded ${newUser.name} (${empCode}) as ${role}`);
       saveStore(db);
       return newUser;
     }
@@ -337,7 +356,7 @@ const API = {
         if (body.role) target.role = body.role;
         if (body.employment_status) target.employment_status = body.employment_status;
         if (body.supervisor_id !== undefined) target.supervisor_id = body.supervisor_id ? Number(body.supervisor_id) : null;
-        pushAudit(me, 'USER_GOVERNANCE_UPDATE', `Updated ${target.name} (${target.role})`);
+        pushAudit(db, me, 'USER_GOVERNANCE_UPDATE', `Updated ${target.name} (${target.role})`);
         saveStore(db);
       }
       return { message: 'User updated' };
@@ -345,9 +364,9 @@ const API = {
     if (pathname === '/api/admin/cycles' && method === 'GET') return [...db.cycles].reverse();
     if (pathname === '/api/admin/cycles' && method === 'POST') {
       db.cycles.forEach(c => { c.is_active = 0; });
-      const cycle = { id: (db.cycles.at(-1)?.id || 0) + 1, name: body.name, cycle_type: body.cycle_type || 'Quarterly', start_date: body.start_date, end_date: body.end_date, is_active: 1 };
+      const cycle = { id: nextId(db.cycles), name: body.name, cycle_type: body.cycle_type || 'Quarterly', start_date: body.start_date, end_date: body.end_date, is_active: 1 };
       db.cycles.push(cycle);
-      pushAudit(me, 'CYCLE_CONFIGURED', `Activated cycle: ${cycle.name}`);
+      pushAudit(db, me, 'CYCLE_CONFIGURED', `Activated cycle: ${cycle.name}`);
       saveStore(db);
       return cycle;
     }
@@ -360,7 +379,7 @@ const API = {
       const ex = db.attendance.find(a => a.employee_id === me.id && a.work_date === today);
       if (ex) return { message: `Already logged (${ex.status}) for today` };
       db.attendance.unshift({ employee_id: me.id, work_date: today, check_in: now, check_out: null, working_hours: 0, status: 'Present', remarks: '' });
-      pushAudit(me, 'ATTENDANCE_CHECKIN', `Checked in at ${now}`);
+      pushAudit(db, me, 'ATTENDANCE_CHECKIN', `Checked in at ${now}`);
       saveStore(db);
       return { message: `Checked in at ${now}` };
     }
@@ -371,14 +390,14 @@ const API = {
       if (!ex || !ex.check_in) throw new Error('Check in first before checking out');
       ex.check_out = now;
       ex.working_hours = 8;
-      pushAudit(me, 'ATTENDANCE_CHECKOUT', `Checked out at ${now}`);
+      pushAudit(db, me, 'ATTENDANCE_CHECKOUT', `Checked out at ${now}`);
       saveStore(db);
       return { message: `Checked out at ${now}` };
     }
     if (pathname === '/api/admin/attendance/leave' && method === 'POST') {
       db.attendance = db.attendance.filter(a => !(a.employee_id === me.id && a.work_date === body.work_date));
       db.attendance.unshift({ employee_id: me.id, work_date: body.work_date, check_in: null, check_out: null, working_hours: 0, status: body.status, remarks: body.remarks || '' });
-      pushAudit(me, `ATTENDANCE_${body.status.toUpperCase()}`, `Recorded ${body.status} on ${body.work_date}`);
+      pushAudit(db, me, `ATTENDANCE_${body.status.toUpperCase()}`, `Recorded ${body.status} on ${body.work_date}`);
       saveStore(db);
       return { message: `${body.status} recorded for ${body.work_date}` };
     }
